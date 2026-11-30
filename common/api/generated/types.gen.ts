@@ -2001,6 +2001,7 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Image is the Docker image to run
    */
   image?: string
+  instructions?: InstructionsConfig
   /**
    * IsolateNetwork indicates whether to isolate the network for the container
    */
@@ -2787,6 +2788,34 @@ export type IgnoreConfig = {
    * Whether to print resolved overlay paths for debugging
    */
   printOverlays?: boolean
+}
+
+/**
+ * Instructions sets the instructions clients receive in the server's
+ * initialize and server/discover results.
+ */
+export type InstructionsConfig = {
+  /**
+   * Mode says how value combines with the instructions the server returns.
+   * replace returns value alone. append returns the server's instructions,
+   * a blank line, and value. prepend returns value, a blank line, and the
+   * server's instructions. When the server returns no instructions, every
+   * mode returns value alone.
+   * +kubebuilder:validation:Enum=replace;append;prepend
+   * +kubebuilder:default=append
+   * +optional
+   */
+  mode?: string
+  /**
+   * Value is the text that mode combines with the server's instructions.
+   * Leading and trailing ASCII white space (tab, LF, FF, CR, space) is
+   * dropped, and a value that is only such white space is rejected.
+   * +kubebuilder:validation:Required
+   * +kubebuilder:validation:MinLength=1
+   * +kubebuilder:validation:MaxLength=65536
+   * +kubebuilder:validation:Pattern=`\S`
+   */
+  value?: string
 }
 
 export type ModelArgument = {
