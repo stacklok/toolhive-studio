@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { toast } from 'sonner'
+import { HttpResponse } from 'msw'
 import { DialogBuildSkill } from '../dialog-build-skill'
 import { recordRequests } from '@/common/mocks/node'
 import { mockedPostApiV1BetaSkillsBuild } from '@/common/mocks/fixtures/skills_build/post'
@@ -562,5 +563,146 @@ describe('DialogBuildSkill', () => {
     expect(
       within(installDialog!).getByPlaceholderText('e.g. v1.0.0')
     ).toHaveValue('')
+  })
+
+  it('waits for the local builds lookup before enabling a tagged submit', async () => {
+    const user = userEvent.setup()
+    let resolveBuilds!: () => void
+    const buildsReady = new Promise<void>((resolve) => {
+      resolveBuilds = resolve
+    })
+
+    mockedGetApiV1BetaSkillsBuilds.overrideHandler(async () => {
+      await buildsReady
+      return HttpResponse.json({
+        builds: [
+          {
+            name: 'skill-a',
+            tag: 'v0.1.0',
+            digest: 'sha256:abc123',
+          },
+        ],
+      })
+    })
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/skill-b'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    // Blank-tag submit remains enabled even while the builds lookup is pending
+    expect(screen.getByRole('button', { name: /^build$/i })).toBeEnabled()
+
+    await user.type(screen.getByLabelText(/^tag/i), 'v0.1.0')
+
+    const checkingButton = screen.getByRole('button', {
+      name: /checking tag\.\.\./i,
+    })
+    expect(checkingButton).toBeDisabled()
+
+    resolveBuilds()
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/tag already in use/i)
+      expect(
+        screen.getByRole('button', { name: /overwrite and build/i })
+      ).toBeEnabled()
+    })
+  })
+
+  it('warns with retry when local builds lookup fails and detects collisions after retry', async () => {
+    const user = userEvent.setup()
+    let shouldFail = true
+
+    mockedGetApiV1BetaSkillsBuilds.overrideHandler(() => {
+      if (shouldFail) {
+        return HttpResponse.json(
+          { error: 'Internal server error' },
+          { status: 500 }
+        )
+      }
+      return HttpResponse.json({
+        builds: [
+          {
+            name: 'skill-a',
+            tag: 'v0.1.0',
+            digest: 'sha256:abc123',
+          },
+        ],
+      })
+    })
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/skill-b'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/skill-b')
+    })
+
+    await user.type(screen.getByLabelText(/^tag/i), 'v0.1.0')
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /could not verify tag/i
+      )
+      expect(
+        screen.getByRole('button', { name: /build anyway/i })
+      ).toBeEnabled()
+    })
+
+    // Retrying resolves the lookup and detects the collision
+    shouldFail = false
+    await user.click(screen.getByRole('button', { name: /^retry$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/tag already in use/i)
+      expect(screen.getByRole('alert')).toHaveTextContent(/skill-a/)
+      expect(
+        screen.getByRole('button', { name: /overwrite and build/i })
+      ).toBeEnabled()
+    })
+  })
+
+  it('allows explicit Build anyway submission when local builds lookup fails', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    mockedGetApiV1BetaSkillsBuilds.overrideHandler(() =>
+      HttpResponse.json({ error: 'Internal server error' }, { status: 500 })
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByPlaceholderText(/paste or type a folder/i),
+      '/home/user/skill-b'
+    )
+    await user.type(screen.getByLabelText(/^tag/i), 'v0.2.0')
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /could not verify tag/i
+      )
+      expect(
+        screen.getByRole('button', { name: /build anyway/i })
+      ).toBeEnabled()
+    })
+
+    await user.click(screen.getByRole('button', { name: /build anyway/i }))
+
+    await waitFor(() => {
+      const postCall = rec.recordedRequests.find(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
+      )
+      expect(postCall).toBeDefined()
+      expect(postCall?.payload).toMatchObject({
+        path: '/home/user/skill-b',
+        tag: 'v0.2.0',
+      })
+    })
   })
 })

@@ -68,7 +68,13 @@ export function DialogBuildSkill({
   } | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  const { data: buildsData } = useQuery({
+  const {
+    data: buildsData,
+    isPending: isLoadingBuilds,
+    isError: isBuildsError,
+    isFetching: isFetchingBuilds,
+    refetch: refetchBuilds,
+  } = useQuery({
     ...getApiV1BetaSkillsBuildsOptions(),
     enabled: open,
   })
@@ -85,7 +91,12 @@ export function DialogBuildSkill({
 
   const tagValue = useWatch({ control: form.control, name: 'tag' })
   const trimmedTagValue = tagValue?.trim() ?? ''
-  const collidingBuild = trimmedTagValue
+  const hasTag = trimmedTagValue.length > 0
+  const isCheckingTag =
+    hasTag && !buildsData && (isLoadingBuilds || isFetchingBuilds)
+  const isTagCheckFailed =
+    hasTag && !buildsData && isBuildsError && !isFetchingBuilds
+  const collidingBuild = hasTag
     ? buildsData?.builds?.find((b) => b.tag === trimmedTagValue)
     : undefined
 
@@ -105,8 +116,11 @@ export function DialogBuildSkill({
   }
 
   async function onSubmit(values: FormSchema) {
-    setSubmitError(null)
     const trimmedTag = values.tag?.trim() || undefined
+    if (trimmedTag && !buildsData && (isLoadingBuilds || isFetchingBuilds)) {
+      return
+    }
+    setSubmitError(null)
     trackEvent('Skills: build dialog submitted', {
       has_tag: trimmedTag ? 'true' : 'false',
     })
@@ -205,6 +219,26 @@ export function DialogBuildSkill({
               </AlertDescription>
             </Alert>
           )}
+          {isTagCheckFailed && (
+            <Alert variant="destructive">
+              <TriangleAlertIcon className="size-4" />
+              <AlertTitle>Could not verify tag</AlertTitle>
+              <AlertDescription className="gap-2">
+                <p>
+                  Could not check existing local builds for tag collisions.
+                  Building with this tag may overwrite an existing build.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void refetchBuilds()}
+                >
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
           <Form {...form}>
             <form
               onSubmit={form.handleSubmit(onSubmit)}
@@ -278,15 +312,27 @@ export function DialogBuildSkill({
                 </Button>
                 <Button
                   type="submit"
-                  variant={collidingBuild ? 'destructive' : 'action'}
-                  className={collidingBuild ? 'rounded-full' : undefined}
-                  disabled={isPending}
+                  variant={
+                    collidingBuild || isTagCheckFailed
+                      ? 'destructive'
+                      : 'action'
+                  }
+                  className={
+                    collidingBuild || isTagCheckFailed
+                      ? 'rounded-full'
+                      : undefined
+                  }
+                  disabled={isPending || isCheckingTag}
                 >
                   {isPending
                     ? 'Building...'
-                    : collidingBuild
-                      ? 'Overwrite and build'
-                      : 'Build'}
+                    : isCheckingTag
+                      ? 'Checking tag...'
+                      : collidingBuild
+                        ? 'Overwrite and build'
+                        : isTagCheckFailed
+                          ? 'Build anyway'
+                          : 'Build'}
                 </Button>
               </DialogFooter>
             </form>
