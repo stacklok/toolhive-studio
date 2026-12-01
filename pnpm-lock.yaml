@@ -526,7 +526,7 @@ importers:
         specifier: ^6.48.0
         version: 6.48.0
       lint-staged:
-        specifier: ^17.6.2
+        specifier: ^17.6.3
         version: 17.6.3
       memfs:
         specifier: ^4.80.1
