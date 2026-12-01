@@ -34,6 +34,8 @@ describe('DialogBuildSkill', () => {
     expect(
       screen.getByText(/leave blank to use the skill name/i)
     ).toBeInTheDocument()
+    expect(screen.getByText('localhost/my-skill:v1.0.0')).toBeInTheDocument()
+    expect(screen.getByText(/is not supported yet/i)).toBeInTheDocument()
   })
 
   it('shows validation error when path is empty', async () => {
@@ -448,7 +450,8 @@ describe('DialogBuildSkill', () => {
       const alert = screen.getByRole('alert')
       expect(alert).toHaveTextContent(/tag already in use/i)
       expect(alert).toHaveTextContent(/v0\.1\.0/)
-      expect(alert).toHaveTextContent(/skill-a/)
+      expect(alert).toHaveTextContent(/for skill skill-a/i)
+      expect(alert).toHaveTextContent(/same skill you're rebuilding/i)
     })
 
     const overwriteButton = screen.getByRole('button', {

@@ -1147,3 +1147,180 @@ describe('skills bundle — project-scope installs', () => {
     }
   })
 })
+
+describe('skills bundle — build_skill', () => {
+  async function createWorkdirWithSkillMd(content: string): Promise<string> {
+    const dir = await fs.mkdtemp(
+      path.join(os.tmpdir(), `skills-build-${nanoid(6)}-`)
+    )
+    await fs.writeFile(path.join(dir, 'SKILL.md'), content, 'utf8')
+    return dir
+  }
+
+  it('rejects a tag already used by a different local skill build', async () => {
+    const workdir = await createWorkdirWithSkillMd(
+      '---\nname: skill-b\ndescription: Second skill\n---\n\n# Skill B\n'
+    )
+    try {
+      mockGetApiV1BetaSkills.mockResolvedValue({
+        data: { skills: [] },
+        error: undefined,
+      })
+      mockGetApiV1BetaSkillsBuilds.mockResolvedValue({
+        data: {
+          builds: [
+            {
+              name: 'skill-a',
+              tag: 'v0.1.0',
+              digest: 'sha256:abc123',
+            },
+          ],
+        },
+        error: undefined,
+      })
+
+      const handle = await buildHandle()
+      const buildTool = handle.tools.build_skill as unknown as {
+        execute: (input: unknown) => Promise<unknown>
+      }
+      const result = (await buildTool.execute({
+        workdir,
+        tag: 'v0.1.0',
+      })) as { error: string }
+
+      expect(result.error).toMatch(/already in use/i)
+      expect(result.error).toContain('skill-a')
+      expect(result.error).toContain('localhost/skill-b:v1.0.0')
+      expect(mockPostApiV1BetaSkillsBuild).not.toHaveBeenCalled()
+    } finally {
+      await fs.rm(workdir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  it('allows rebuilding the same skill with the same tag', async () => {
+    const workdir = await createWorkdirWithSkillMd(
+      '---\nname: "skill-a"\ndescription: First skill\n---\n\n# Skill A\n'
+    )
+    try {
+      mockGetApiV1BetaSkills.mockResolvedValue({
+        data: { skills: [] },
+        error: undefined,
+      })
+      mockGetApiV1BetaSkillsBuilds.mockResolvedValue({
+        data: {
+          builds: [
+            {
+              name: 'skill-a',
+              tag: 'localhost/skill-a:v0.1.0',
+              version: 'v0.1.0',
+              digest: 'sha256:abc123',
+            },
+          ],
+        },
+        error: undefined,
+      })
+      mockPostApiV1BetaSkillsBuild.mockResolvedValue({
+        data: { reference: 'localhost/skill-a:v0.1.0' },
+        error: undefined,
+      })
+
+      const handle = await buildHandle()
+      const buildTool = handle.tools.build_skill as unknown as {
+        execute: (input: unknown) => Promise<unknown>
+      }
+      const result = (await buildTool.execute({
+        workdir,
+        tag: ' localhost/skill-a:v0.1.0 ',
+      })) as { reference?: string; error?: string }
+
+      expect(result.error).toBeUndefined()
+      expect(result.reference).toBe('localhost/skill-a:v0.1.0')
+      expect(mockPostApiV1BetaSkillsBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            path: workdir,
+            tag: 'localhost/skill-a:v0.1.0',
+          },
+        })
+      )
+    } finally {
+      await fs.rm(workdir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  it('builds normally when tag is omitted', async () => {
+    const workdir = await createWorkdirWithSkillMd(
+      '---\nname: skill-b\ndescription: Second skill\n---\n\n# Skill B\n'
+    )
+    try {
+      mockGetApiV1BetaSkills.mockResolvedValue({
+        data: { skills: [] },
+        error: undefined,
+      })
+      mockPostApiV1BetaSkillsBuild.mockResolvedValue({
+        data: { reference: 'skill-b' },
+        error: undefined,
+      })
+      mockGetApiV1BetaSkillsBuilds.mockResolvedValue({
+        data: {
+          builds: [
+            {
+              name: 'skill-b',
+              tag: 'skill-b',
+              digest: 'sha256:def456',
+            },
+          ],
+        },
+        error: undefined,
+      })
+
+      const handle = await buildHandle()
+      const buildTool = handle.tools.build_skill as unknown as {
+        execute: (input: unknown) => Promise<unknown>
+      }
+      const result = (await buildTool.execute({ workdir })) as {
+        reference?: string
+        error?: string
+      }
+
+      expect(result.error).toBeUndefined()
+      expect(mockPostApiV1BetaSkillsBuild).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: { path: workdir },
+        })
+      )
+    } finally {
+      await fs.rm(workdir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+
+  it('fails closed when checking existing local builds errors for a tagged build', async () => {
+    const workdir = await createWorkdirWithSkillMd(
+      '---\nname: skill-b\ndescription: Second skill\n---\n\n# Skill B\n'
+    )
+    try {
+      mockGetApiV1BetaSkills.mockResolvedValue({
+        data: { skills: [] },
+        error: undefined,
+      })
+      mockGetApiV1BetaSkillsBuilds.mockResolvedValue({
+        data: undefined,
+        error: 'store unavailable',
+      })
+
+      const handle = await buildHandle()
+      const buildTool = handle.tools.build_skill as unknown as {
+        execute: (input: unknown) => Promise<unknown>
+      }
+      const result = (await buildTool.execute({
+        workdir,
+        tag: 'v0.1.0',
+      })) as { error: string }
+
+      expect(result.error).toMatch(/could not check existing local builds/i)
+      expect(mockPostApiV1BetaSkillsBuild).not.toHaveBeenCalled()
+    } finally {
+      await fs.rm(workdir, { recursive: true, force: true }).catch(() => {})
+    }
+  })
+})

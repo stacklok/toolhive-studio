@@ -213,8 +213,15 @@ export function DialogBuildSkill({
                     {trimmedTagValue}
                   </span>{' '}
                   already exists
-                  {collidingBuild.name ? ` (${collidingBuild.name})` : ''}.
-                  Building with this tag will overwrite it.
+                  {collidingBuild.name ? (
+                    <>
+                      {' '}
+                      for skill{' '}
+                      <span className="font-medium">{collidingBuild.name}</span>
+                    </>
+                  ) : null}
+                  . Building will replace it; if this is the same skill
+                  you&apos;re rebuilding, that&apos;s expected.
                 </p>
               </AlertDescription>
             </Alert>
@@ -293,8 +300,17 @@ export function DialogBuildSkill({
                       />
                     </FormControl>
                     <FormDescription>
-                      Leave blank to use the skill name. Use a full OCI
-                      reference to avoid overwriting other local builds.
+                      Leave blank to use the skill name. To set a version,
+                      include a registry host, e.g.{' '}
+                      <span className="font-mono">
+                        ghcr.io/my-org/skills/my-skill:v1.0.0
+                      </span>{' '}
+                      or{' '}
+                      <span className="font-mono">
+                        localhost/my-skill:v1.0.0
+                      </span>
+                      . <span className="font-mono">my-skill:v1.0.0</span> is
+                      not supported yet.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
