@@ -57,6 +57,24 @@ const HOME_SUBDIR_BY_CLIENT: Record<string, string> = {
   'amp-windsurf': '.amp',
 }
 
+function parseSkillFrontmatterName(content: string): string | undefined {
+  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+  if (!match?.[1]) return undefined
+  for (const line of match[1].split(/\r?\n/)) {
+    const field = line.match(/^\s*name\s*:\s*(.+?)\s*$/)
+    if (!field?.[1]) continue
+    const raw = field[1].trim()
+    if (
+      (raw.startsWith('"') && raw.endsWith('"')) ||
+      (raw.startsWith("'") && raw.endsWith("'"))
+    ) {
+      return raw.slice(1, -1).trim() || undefined
+    }
+    return raw || undefined
+  }
+  return undefined
+}
+
 async function createSkillWorkdir(): Promise<string> {
   const baseDir = path.join(app.getPath('temp'), 'thv-skills')
   const workdir = path.join(baseDir, `thv-skill-${nanoid(10)}`)
@@ -595,12 +613,18 @@ export async function createSkillsAgentTools(
         tag: z
           .string()
           .optional()
-          .describe('Optional OCI tag for the built artifact, e.g. "v1.0.0".'),
+          .describe(
+            'Optional OCI reference for the built artifact, e.g. "ghcr.io/my-org/skills/my-skill:v1.0.0" or "localhost/my-skill:v1.0.0". Omit to default to the skill name from SKILL.md; avoid bare version tags like "v1.0.0" because they share a single local store and can overwrite other skill builds.'
+          ),
       }),
       execute: async ({ workdir, tag }) => {
         try {
+          let skillMdContent: string
           try {
-            await fs.access(path.join(workdir, 'SKILL.md'))
+            skillMdContent = await fs.readFile(
+              path.join(workdir, SKILL_MD_FILENAME),
+              'utf8'
+            )
           } catch {
             return {
               error: `No SKILL.md found at ${workdir}. A skill MUST contain a file named exactly "SKILL.md" at the workdir root. Call write_skill_files again with a SKILL.md entry.`,
@@ -615,11 +639,64 @@ export async function createSkillsAgentTools(
             }
           }
 
+          const trimmedTag = tag?.trim() || undefined
+          if (trimmedTag) {
+            const skillName = parseSkillFrontmatterName(skillMdContent)
+            let existingBuilds: LocalBuild[]
+            try {
+              const { data: list, error: listError } =
+                await getApiV1BetaSkillsBuilds({
+                  client: apiClient,
+                })
+              if (listError) {
+                const message =
+                  typeof listError === 'string'
+                    ? listError
+                    : JSON.stringify(listError)
+                log.warn(
+                  '[AGENTS:skills] Failed to check existing builds before build_skill:',
+                  message
+                )
+                return {
+                  error: `Could not check existing local builds for tag collisions: ${message}. Omit \`tag\` to default to the skill name, or retry.`,
+                }
+              }
+              existingBuilds = list?.builds ?? []
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err)
+              log.warn(
+                '[AGENTS:skills] Failed to check existing builds before build_skill:',
+                err
+              )
+              return {
+                error: `Could not check existing local builds for tag collisions: ${message}. Omit \`tag\` to default to the skill name, or retry.`,
+              }
+            }
+
+            const collidingBuild = existingBuilds.find(
+              (b) => b.tag === trimmedTag
+            )
+            const isSameSkill = Boolean(
+              collidingBuild?.name &&
+              skillName &&
+              collidingBuild.name === skillName
+            )
+            if (collidingBuild && !isSameSkill) {
+              const existingLabel = collidingBuild.name
+                ? `local build "${collidingBuild.name}"`
+                : 'another local build'
+              const exampleSkill = skillName ?? 'my-skill'
+              return {
+                error: `Tag "${trimmedTag}" is already in use by ${existingLabel}. Omit \`tag\` to default to the skill name, or use a registry-qualified reference such as "localhost/${exampleSkill}:v1.0.0" to avoid overwriting it.`,
+              }
+            }
+          }
+
           const { data, error } = await postApiV1BetaSkillsBuild({
             client: apiClient,
             body: {
               path: workdir,
-              ...(tag ? { tag } : {}),
+              ...(trimmedTag ? { tag: trimmedTag } : {}),
             },
           })
 
@@ -650,7 +727,9 @@ export async function createSkillsAgentTools(
                   apiReference.endsWith(`/${b.tag}`) ||
                   apiReference.endsWith(b.tag))
             ) ??
-            (tag ? builds.find((b) => b.tag === tag) : undefined) ??
+            (trimmedTag
+              ? builds.find((b) => b.tag === trimmedTag)
+              : undefined) ??
             null
 
           let build: LocalBuild | null = null
@@ -673,11 +752,11 @@ export async function createSkillsAgentTools(
 
           const effectiveBuild: LocalBuild = build ?? {
             tag: apiReference,
-            ...(tag ? { version: tag } : {}),
+            ...(trimmedTag ? { version: trimmedTag } : {}),
           }
 
           const name = effectiveBuild.name
-          const resolvedTag = effectiveBuild.tag ?? tag ?? apiReference
+          const resolvedTag = effectiveBuild.tag ?? trimmedTag ?? apiReference
           const reference =
             name && resolvedTag
               ? resolvedTag.startsWith(`${name}:`) || resolvedTag.includes('/')
