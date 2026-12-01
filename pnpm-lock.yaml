@@ -195,7 +195,7 @@ importers:
   .:
     dependencies:
       '@ai-sdk/anthropic':
-        specifier: ^4.0.110
+        specifier: ^4.0.111
         version: 4.0.111(zod@4.6.7)
       '@ai-sdk/google':
         specifier: ^4.0.128
@@ -207,7 +207,7 @@ importers:
         specifier: ^3.0.96
         version: 3.0.96(zod@4.6.7)
       '@ai-sdk/react':
-        specifier: ^4.0.188
+        specifier: ^4.0.189
         version: 4.0.189(react@19.3.1)(zod@4.6.7)
       '@ai-sdk/xai':
         specifier: ^5.0.52
@@ -312,7 +312,7 @@ importers:
         specifier: ^3.14.28
         version: 3.14.28(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       ai:
-        specifier: ^7.0.183
+        specifier: ^7.0.184
         version: 7.0.184(zod@4.6.7)
       ai-sdk-ollama:
         specifier: ^4.6.3
