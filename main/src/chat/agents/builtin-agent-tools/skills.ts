@@ -595,7 +595,9 @@ export async function createSkillsAgentTools(
         tag: z
           .string()
           .optional()
-          .describe('Optional OCI tag for the built artifact, e.g. "v1.0.0".'),
+          .describe(
+            'Optional OCI reference for the built artifact, e.g. "ghcr.io/my-org/skills/my-skill:v1.0.0". Omit to default to the skill name from SKILL.md; avoid bare version tags like "v1.0.0" because they share a single local store and can overwrite other skill builds.'
+          ),
       }),
       execute: async ({ workdir, tag }) => {
         try {
