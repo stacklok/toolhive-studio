@@ -390,6 +390,7 @@ export type {
   GithubComStacklokToolhivePkgWorkloadsUpgradeStringChange,
   GithubComStacklokToolhivePkgWorkloadsUpgradeUpgradeStatus,
   IgnoreConfig,
+  InstructionsConfig,
   ModelArgument,
   ModelArgumentType,
   ModelFormat,
