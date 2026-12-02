@@ -36,9 +36,6 @@ overrides:
   js-yaml: 4.3.2
   # icon-gen declares sharp ^0.33.4 (0.33.x only).
   'icon-gen>sharp': 0.35.5
-  # @sentry/electron 8.4.0 pins @sentry/node 11.10.0, which pulls
-  # @sentry/bundler-plugins 11.10.0 declaring glob ^13 (cannot reach 14.0.6).
-  '@sentry/bundler-plugins>glob': '^14.0.6'
   # @hey-api/shared 0.5.0 pins cross-spawn 7.0.6 exactly (GHSA-ghv9-86vm-4v8m);
   # ^7.1.0 stays on the 7.x line instead of jumping to 8.x.
   '@hey-api/shared>cross-spawn': '^7.1.0'

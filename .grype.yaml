@@ -12,28 +12,6 @@
 only-fixed: true
 
 ignore:
-  - vulnerability: GHSA-mh99-v99m-4gvg
-    package:
-      name: brace-expansion
-      version: 1.1.16
-      type: npm
-    reason: >-
-      brace-expansion 1.1.16 is a build-only dependency of Electron Forge,
-      @electron/asar, and ESLint through minimatch 3.x. The only patched release
-      is 5.0.8, whose changed export shape breaks these consumers. The vulnerable
-      expansion input is limited to developer-controlled build and lint globs and
-      is not reachable in the packaged application.
-  - vulnerability: GHSA-mh99-v99m-4gvg
-    package:
-      name: brace-expansion
-      version: 2.1.2
-      type: npm
-    reason: >-
-      brace-expansion 2.1.2 is a build-only dependency of @electron/universal
-      through minimatch 9.x. The only patched release is 5.0.8, whose changed
-      export shape is incompatible with this consumer. The vulnerable expansion
-      input is limited to developer-controlled packaging globs and is not
-      reachable in the packaged application.
   - vulnerability: GHSA-w3rx-r6r6-pgpr
     package:
       name: image-size
@@ -51,33 +29,150 @@ ignore:
       whose rewritten API (named export, Buffer-only synchronous entry point)
       is incompatible with appdmg 0.6.6, an unmaintained package with no
       further releases.
-  - vulnerability: GHSA-g3hv-75wg-m249
+  - vulnerability: GHSA-25mm-r35j-6hgm
     package:
-      name: minimatch
-      version: 10.2.5
+      name: tar
+      version: 7.5.24
       type: npm
     reason: >-
-      minimatch 10.2.5 is a lint-only dependency of eslint, @eslint/config-array
-      and @typescript-eslint/typescript-estree, never shipped in the packaged
-      application. GHSA-g3hv-75wg-m249 is a denial of service via globparts
-      amplification that requires attacker-controlled glob patterns; here the
-      patterns come only from the repository's own ESLint config and CLI
-      arguments. The only patched line is minimatch 11, a matcher rewrite that
-      drops makeRe/AST; even the latest eslint and typescript-eslint releases
-      still declare minimatch ^10.
-  - vulnerability: GHSA-g3hv-75wg-m249
+      tar 7.5.24 is a build-only transitive dependency of node-gyp 12.3.0
+      (via @electron/rebuild and Electron Forge) and is never shipped in the
+      packaged application; our direct tar devDependency is already on 8.x.
+      All fixes require tar 8.x, which removed the Node.js streaming API that
+      node-gyp pipes into during native header extraction (lib/install.js).
+      Even the latest node-gyp 13.1.0 still declares tar ^7.5.7. When invoked
+      at all, node-gyp only extracts official Node.js headers verified against
+      SHASUMS256.txt (and better-sqlite3 13 ships prebuilt N-API binaries).
+  # Sibling tar <8.0.x advisories published alongside tar 8.0.0/8.0.2; all
+  # share the same node-gyp 12.3.0 incompatibility described above.
+  - vulnerability: GHSA-3wwj-8j6r-q339
     package:
-      name: minimatch
-      version: 9.0.9
+      name: tar
+      version: 7.5.24
       type: npm
     reason: >-
-      minimatch 9.0.9 is a build-only dependency of @electron/universal (via
-      @electron/packager / Electron Forge), used to match the asar allow-list
-      while packaging macOS universal builds, and is never shipped in the
-      packaged application. GHSA-g3hv-75wg-m249 requires attacker-controlled
-      glob patterns; here the only pattern is the developer-controlled
-      packaging config. The fix requires minimatch 11, a major rewrite that
-      @electron/universal 2.x does not support.
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-4pf9-5fpx-xmr6
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-6wwr-g865-f46r
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-72fp-85cc-g945
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-7c32-79xj-j3jp
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-98v3-7xjr-fg83
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-ffhw-4r4q-5cwv
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-gvrf-jx37-rjv5
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-hqgx-p3r3-2cfg
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-jmj2-9c5q-vw73
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-mhqm-9wj8-w7r4
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-mpg7-vg3p-wc3m
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-p96f-8xj2-g85p
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-qv2w-fc3h-pm27
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-rgjp-p5j7-w36x
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-wpwg-r92p-fjjh
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above.
 
 exclude:
   - '**/node_modules/**'
