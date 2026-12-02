@@ -314,8 +314,8 @@ importers:
         specifier: ^7.0.184
         version: 7.0.184(zod@4.6.7)
       ai-sdk-ollama:
-        specifier: ^4.6.3
-        version: 4.6.3(ai@7.0.184(zod@4.6.7))(zod@4.6.7)
+        specifier: ^4.6.4
+        version: 4.6.4(ai@7.0.184(zod@4.6.7))(zod@4.6.7)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -614,21 +614,11 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
-  '@ai-sdk/provider-utils@5.0.76':
-    resolution: {integrity: sha512-76QcCmVtSunSAbQBJtgQTTE8e+Yaz4rJJe1MRWnJ3GAQYUvNPHJejKx4jZTbhGGTdSSLaYcMBT62SISNgnGq9w==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      zod: ^3.25.76 || ^4.1.8
-
   '@ai-sdk/provider-utils@5.0.85':
     resolution: {integrity: sha512-kpqFmdbhtslrRKbEvX/FuazM/4ZWGweHRczGsz+NTk3lXfqfjLBRrEdyOn+kZV5Lr6RTkfZqH0C5ny/CTFwq+Q==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
-
-  '@ai-sdk/provider@4.0.37':
-    resolution: {integrity: sha512-4uPgZ3qiX/JaQFr0dQoibUzHImZit9u05ro2BxGUnJwU4fV28BOAbKUa2OjQvqtM1tMac3bTKkaXdyzGovQXqg==}
-    engines: {node: '>=22'}
 
   '@ai-sdk/provider@4.0.39':
     resolution: {integrity: sha512-jRvAhvW23+TeMGVCME2WGejP/TjzyDg7TplUep3t8HcEYnC2/8zqhCy9RRrjjVs1ljcygABZ8pQ21MbCRdF01w==}
@@ -3986,8 +3976,8 @@ packages:
     engines: {node: '>=0.4.0'}
     hasBin: true
 
-  ai-sdk-ollama@4.6.3:
-    resolution: {integrity: sha512-IJE6lPWs55bDQX3vaUM9wcBnyF1BbTIVKIYphRq5u+wwsDjfD7yNtMC4raNUyQeooH2e8ck7iIkKqw6SO3i5Uw==}
+  ai-sdk-ollama@4.6.4:
+    resolution: {integrity: sha512-r4tum7B16yZFp1vVfBkSAtm2oXRml4ce9PXMrxF5WmK3gUHKfFRCd8PmV8ZIMZ6OSTr4OuRt5p66rNAgCXsvUw==}
     engines: {node: '>=22'}
     peerDependencies:
       ai: ^7.0.137
@@ -7588,15 +7578,6 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.76(zod@4.6.7)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.37
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.0.8
-      undici: 7.30.2
-      zod: 4.6.7
-
   '@ai-sdk/provider-utils@5.0.85(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.39
@@ -7604,10 +7585,6 @@ snapshots:
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
-
-  '@ai-sdk/provider@4.0.37':
-    dependencies:
-      json-schema: 0.4.0
 
   '@ai-sdk/provider@4.0.39':
     dependencies:
@@ -11291,10 +11268,10 @@ snapshots:
 
   acorn@8.16.0: {}
 
-  ai-sdk-ollama@4.6.3(ai@7.0.184(zod@4.6.7))(zod@4.6.7):
+  ai-sdk-ollama@4.6.4(ai@7.0.184(zod@4.6.7))(zod@4.6.7):
     dependencies:
-      '@ai-sdk/provider': 4.0.37
-      '@ai-sdk/provider-utils': 5.0.76(zod@4.6.7)
+      '@ai-sdk/provider': 4.0.39
+      '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
       ai: 7.0.184(zod@4.6.7)
       jsonrepair: 3.15.0
       ollama: 0.6.4
@@ -14989,7 +14966,8 @@ snapshots:
 
   undici@6.29.1: {}
 
-  undici@7.30.2: {}
+  undici@7.30.2:
+    optional: true
 
   undici@8.12.4: {}
 

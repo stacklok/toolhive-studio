@@ -142,7 +142,7 @@
     "@tanstack/react-router-devtools": "^1.167.4",
     "@tanstack/react-virtual": "^3.14.28",
     "ai": "^7.0.184",
-    "ai-sdk-ollama": "^4.6.3",
+    "ai-sdk-ollama": "^4.6.4",
     "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
