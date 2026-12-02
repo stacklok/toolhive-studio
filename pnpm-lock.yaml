@@ -184,7 +184,7 @@ settings:
 overrides:
   js-yaml: 4.3.2
   icon-gen>sharp: 0.35.5
-  '@hey-api/shared>cross-spawn': ^7.1.0
+  '@hey-api/shared>cross-spawn': ^7.1.2
 
 patchedDependencies:
   electron-installer-redhat@4.0.0: 8fe238a56db4de235c10dd7f02c6a523c6ac3010edcc1d547dbc5c6416b89a37
