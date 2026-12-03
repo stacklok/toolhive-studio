@@ -79,6 +79,9 @@ jobs:
           # Read-only token: without it the action exchanges OIDC for a
           # Claude GitHub App token with write access.
           github_token: ${{ github.token }}
+          # on-main.yml dispatches this run with GITHUB_TOKEN, so the actor
+          # is github-actions[bot], which the action rejects by default.
+          allowed_bots: 'github-actions[bot]'
           prompt: |
             Read .claude/skills/security-vuln-remediation/SKILL.md and follow it.
             Run grype and pnpm audit to identify all current vulnerabilities.
@@ -99,6 +102,7 @@ jobs:
         with:
           anthropic_api_key: ${{ secrets.STACKLOK_GATEWAY_KEY_SECURITY_FIX }}
           github_token: ${{ github.token }}
+          allowed_bots: 'github-actions[bot]'
           prompt: |
             Read .claude/skills/security-vuln-remediation/SKILL.md and remediation-plan.md.
             Implement every fix described in the remediation plan:
