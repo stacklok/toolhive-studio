@@ -25,14 +25,20 @@ jobs:
     uses: ./.github/workflows/_e2e.yml
     secrets: inherit
 
+  # claude-code-action does not support `push` events, so the agent cannot
+  # run inside this workflow. Dispatch the scheduled workflow instead: it
+  # runs as `workflow_dispatch` on the default branch.
   security-fix:
-    name: Security Fix Agent
+    name: Trigger Security Fix Agent
     needs: security
     if: ${{ always() && needs.security.result == 'failure' }}
-    uses: ./.github/workflows/_security-fix-agent.yml
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      id-token: write
-    secrets: inherit
+      actions: write
+    steps:
+      - name: Dispatch security fix workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.event.repository.default_branch }}
+        run: gh workflow run security-fix-cron.yml --repo "$GITHUB_REPOSITORY" --ref "$REF"
