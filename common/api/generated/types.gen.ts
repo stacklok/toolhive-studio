@@ -546,13 +546,16 @@ export type AuthserverJwtBearerInboundGrantRunConfig = {
 export type AuthserverJwtBearerIssuerPolicyRunConfig = {
   /**
    * AcceptedAssertionTypes mirrors JWTBearerGrantPolicy.AcceptedAssertionTypes
-   * for the canonical config path; unset accepts both jwt_bearer and id_jag.
+   * for the canonical config path; unset accepts both jwt_bearer and id_jag,
+   * and wag only when listed.
    */
   accepted_assertion_types?: Array<GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerAssertionType>
   accepted_audiences?: Array<string>
   issuer_ref?: string
   max_assertion_age?: string
+  single_tenant_issuer?: boolean
   subject_bindings?: Array<GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerSubjectBinding>
+  tenant_claim?: GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerClaimMatch
 }
 
 /**
@@ -1438,11 +1441,22 @@ export type GithubComStacklokToolhivePkgAuthUpstreamswapConfig = {
 }
 
 export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerAssertionType =
-  'jwt_bearer' | 'id_jag'
+  'jwt_bearer' | 'id_jag' | 'wag'
+
+/**
+ * TenantClaim and SingleTenantIssuer mirror the JWTBearerGrantPolicy fields
+ * of the same names for the canonical config path.
+ */
+export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerClaimMatch =
+  {
+    name?: string
+    value?: string
+  }
 
 export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerSubjectBinding =
   {
     allowed_resources?: Array<string>
+    claim?: TokenexchangeJwtBearerClaimMatch
     subject?: string
   }
 
@@ -5386,6 +5400,18 @@ export type TokenexchangeConfig = {
 }
 
 /**
+ * TenantClaim names this server's tenant at a shared agent platform. A WAG
+ * must carry it as a JSON string exactly equal to Value (case-sensitive, no
+ * trimming; arrays and non-strings never match) before any binding is
+ * evaluated. Only for accepted_assertion_types of exactly [wag]. A policy
+ * that lists wag sets exactly one of TenantClaim and SingleTenantIssuer.
+ */
+export type TokenexchangeJwtBearerClaimMatch = {
+  name?: string
+  value?: string
+}
+
+/**
  * JWTBearerGrant optionally enables the plain RFC 7523 JWT-bearer grant.
  * It accepts assertions from this issuer without client authentication and
  * limits their maximum age, subjects, and RFC 8707 resources. It is
@@ -5403,10 +5429,15 @@ export type TokenexchangeJwtBearerGrantPolicy = {
    * redeemed on the credential-free plain path; set {jwt_bearer} to refuse
    * ID-JAG. Listing id_jag explicitly requires this AS's issuer to be
    * accepted: AcceptedAudiences, when set, must include it, and when empty
-   * the issuer must not also be an allowed audience. SubjectBindings are shared by both forms. See
+   * the issuer must not also be an allowed audience. wag is opt-in only and
+   * never part of the default; listing it triggers the same issuer-audience
+   * rule, and listing it together with jwt_bearer requires an empty
+   * AcceptedAudiences. SubjectBindings are shared by all forms; claim bindings require
+   * accepted_assertion_types of exactly [wag]. A policy that lists wag must set
+   * exactly one of TenantClaim and SingleTenantIssuer. See
    * docs/arch/17-token-exchange-delegation.md.
    */
-  accepted_assertion_types?: Array<'jwt_bearer' | 'id_jag'>
+  accepted_assertion_types?: Array<'jwt_bearer' | 'id_jag' | 'wag'>
   /**
    * AcceptedAudiences is the set of "this AS" identity strings an
    * assertion's "aud" claim must intersect — e.g. to support migrating
@@ -5416,20 +5447,29 @@ export type TokenexchangeJwtBearerGrantPolicy = {
    * identifier — a bare resource audience is deliberately not accepted
    * here, that would let any RFC 8707 resource-scoped token satisfy the
    * grant instead of only tokens minted for this AS. When empty, the plain
-   * JWT-bearer grant accepts the token endpoint, and the ID-JAG grant accepts
-   * the token endpoint and this server's issuer identifier, unless the issuer
-   * is also an allowed resource audience. A configured list replaces both
-   * defaults. The plain JWT-bearer grant accepts a multi-valued "aud" when
-   * one value matches; the ID-JAG grant refuses any "aud" array with more
+   * JWT-bearer grant accepts the token endpoint, and the ID-JAG and WAG
+   * grants accept the token endpoint and this server's issuer identifier,
+   * unless the issuer is also an allowed resource audience. A configured
+   * list replaces those defaults for every enabled assertion form, plain
+   * included, and must be empty when both jwt_bearer and wag are listed.
+   * The plain JWT-bearer grant accepts a multi-valued "aud" when one value
+   * matches; the ID-JAG and WAG grants refuse any "aud" array with more
    * than one value.
    */
   accepted_audiences?: Array<string>
   max_assertion_age?: string
+  /**
+   * SingleTenantIssuer states that the issuer signs WAGs for this server's
+   * tenant only, so no claim is required. It changes no redemption behaviour.
+   */
+  single_tenant_issuer?: boolean
   subject_bindings?: Array<TokenexchangeJwtBearerSubjectBinding>
+  tenant_claim?: TokenexchangeJwtBearerClaimMatch
 }
 
 export type TokenexchangeJwtBearerSubjectBinding = {
   allowed_resources?: Array<string>
+  claim?: TokenexchangeJwtBearerClaimMatch
   subject?: string
 }
 
