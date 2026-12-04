@@ -36,43 +36,46 @@ const READ_FILE_BYTE_CAP = 256 * 1024
 const TREE_ENTRY_CAP = 1000
 const SKILL_MD_FILENAME = 'SKILL.md'
 
-/**
- * Mapping from ToolHive client identifier (returned in
- * `InstalledSkill.clients`) to the home subdirectory ToolHive materializes
- * skill files into. Unknown clients fall back to `.<clientId>`.
- */
-const HOME_SUBDIR_BY_CLIENT: Record<string, string> = {
-  'claude-code': '.claude',
-  cursor: '.cursor',
-  cline: '.cline',
-  'roo-code': '.roo',
-  codex: '.codex',
-  continue: '.continue',
-  'gemini-cli': '.gemini',
-  kiro: '.kiro',
-  'amp-cli': '.amp',
-  'amp-vscode': '.amp',
-  'amp-cursor': '.amp',
-  'amp-vscode-insider': '.amp',
-  'amp-windsurf': '.amp',
+interface ClientSkillPaths {
+  user: readonly string[]
+  project: readonly string[]
 }
 
-function parseSkillFrontmatterName(content: string): string | undefined {
-  const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
-  if (!match?.[1]) return undefined
-  for (const line of match[1].split(/\r?\n/)) {
-    const field = line.match(/^\s*name\s*:\s*(.+?)\s*$/)
-    if (!field?.[1]) continue
-    const raw = field[1].trim()
-    if (
-      (raw.startsWith('"') && raw.endsWith('"')) ||
-      (raw.startsWith("'") && raw.endsWith("'"))
-    ) {
-      return raw.slice(1, -1).trim() || undefined
-    }
-    return raw || undefined
-  }
-  return undefined
+/**
+ * Mapping from ToolHive client identifier (returned in
+ * `InstalledSkill.clients`) to the relative path segments (before
+ * `skills/<name>`) ToolHive materializes skill files into, matching
+ * `pkg/client/config.go` (`SkillsGlobalPath`, `SkillsProjectPath`, and
+ * `SkillsPlatformPrefix`). Unknown clients fall back to `[.<clientId>]`.
+ */
+const SKILL_DIR_SEGMENTS_BY_CLIENT: Record<string, ClientSkillPaths> = {
+  'amp-cli': { user: ['.agents'], project: ['.agents'] },
+  'amp-cursor': { user: ['.agents'], project: ['.agents'] },
+  'amp-vscode': { user: ['.agents'], project: ['.agents'] },
+  'amp-vscode-insider': { user: ['.agents'], project: ['.agents'] },
+  'amp-windsurf': { user: ['.agents'], project: ['.agents'] },
+  antigravity: { user: ['.gemini', 'config'], project: ['.agents'] },
+  'claude-code': { user: ['.claude'], project: ['.claude'] },
+  cline: { user: ['.cline'], project: ['.cline'] },
+  codex: { user: ['.agents'], project: ['.agents'] },
+  cursor: { user: ['.cursor'], project: ['.cursor'] },
+  factory: { user: ['.factory'], project: ['.factory'] },
+  'gemini-cli': { user: ['.agents'], project: ['.agents'] },
+  goose: { user: ['.agents'], project: ['.agents'] },
+  'kimi-cli': { user: ['.kimi'], project: ['.kimi'] },
+  kiro: { user: ['.kiro'], project: ['.kiro'] },
+  'mistral-vibe': { user: ['.vibe'], project: ['.vibe'] },
+  opencode: {
+    user: process.platform === 'win32' ? ['opencode'] : ['.config', 'opencode'],
+    project: ['.opencode'],
+  },
+  pi: { user: ['.pi', 'agent'], project: ['.pi'] },
+  qoder: { user: ['.qoder'], project: ['.qoder'] },
+  'roo-code': { user: ['.roo'], project: ['.roo'] },
+  trae: { user: ['.agents'], project: ['.agents'] },
+  vscode: { user: ['.copilot'], project: ['.github'] },
+  'vscode-insider': { user: ['.copilot'], project: ['.github'] },
+  windsurf: { user: ['.codeium', 'windsurf'], project: ['.windsurf'] },
 }
 
 async function createSkillWorkdir(): Promise<string> {
@@ -248,8 +251,13 @@ async function fetchInstalledSkills(
   }
 }
 
-function homeSubdirForClient(clientId: string): string {
-  return HOME_SUBDIR_BY_CLIENT[clientId] ?? `.${clientId}`
+function skillDirSegmentsForClient(
+  clientId: string,
+  scope: 'user' | 'project'
+): readonly string[] {
+  const entry = SKILL_DIR_SEGMENTS_BY_CLIENT[clientId]
+  if (entry) return entry[scope]
+  return [`.${clientId}`]
 }
 
 interface ResolvedSkillDir {
@@ -269,8 +277,8 @@ async function resolveSkillDir(
     const base = variant.scope === 'user' ? homeDir : variant.projectRoot
     if (!base) continue
     for (const c of variant.clients) {
-      const sub = homeSubdirForClient(c)
-      const candidate = path.join(base, sub, 'skills', summary.name)
+      const segments = skillDirSegmentsForClient(c, variant.scope)
+      const candidate = path.join(base, ...segments, 'skills', summary.name)
       tried.push(candidate)
       try {
         const s = await fs.stat(candidate)
@@ -614,17 +622,19 @@ export async function createSkillsAgentTools(
           .string()
           .optional()
           .describe(
-            'Optional OCI reference for the built artifact, e.g. "ghcr.io/my-org/skills/my-skill:v1.0.0" or "localhost/my-skill:v1.0.0". Omit to default to the skill name from SKILL.md; avoid bare version tags like "v1.0.0" because they share a single local store and can overwrite other skill builds.'
+            'Optional tag or OCI reference for the built artifact, e.g. "v1.0.0", "my-skill:v1.0.0", "org/my-skill:v1.0.0", or "ghcr.io/my-org/skills/my-skill:v1.0.0" for pushing. Bare tags are automatically scoped to "<skill-name>:<tag>", and omitting tag defaults to "<skill-name>:latest". Do not use "localhost/..." prefixes.'
+          ),
+        force: z
+          .boolean()
+          .optional()
+          .describe(
+            'Overwrite an existing local tag owned by a different skill. Only set to true after a 409 tag-conflict error and explicit user confirmation.'
           ),
       }),
-      execute: async ({ workdir, tag }) => {
+      execute: async ({ workdir, tag, force }) => {
         try {
-          let skillMdContent: string
           try {
-            skillMdContent = await fs.readFile(
-              path.join(workdir, SKILL_MD_FILENAME),
-              'utf8'
-            )
+            await fs.access(path.join(workdir, SKILL_MD_FILENAME))
           } catch {
             return {
               error: `No SKILL.md found at ${workdir}. A skill MUST contain a file named exactly "SKILL.md" at the workdir root. Call write_skill_files again with a SKILL.md entry.`,
@@ -640,69 +650,25 @@ export async function createSkillsAgentTools(
           }
 
           const trimmedTag = tag?.trim() || undefined
-          if (trimmedTag) {
-            const skillName = parseSkillFrontmatterName(skillMdContent)
-            let existingBuilds: LocalBuild[]
-            try {
-              const { data: list, error: listError } =
-                await getApiV1BetaSkillsBuilds({
-                  client: apiClient,
-                })
-              if (listError) {
-                const message =
-                  typeof listError === 'string'
-                    ? listError
-                    : JSON.stringify(listError)
-                log.warn(
-                  '[AGENTS:skills] Failed to check existing builds before build_skill:',
-                  message
-                )
-                return {
-                  error: `Could not check existing local builds for tag collisions: ${message}. Omit \`tag\` to default to the skill name, or retry.`,
-                }
-              }
-              existingBuilds = list?.builds ?? []
-            } catch (err) {
-              const message = err instanceof Error ? err.message : String(err)
-              log.warn(
-                '[AGENTS:skills] Failed to check existing builds before build_skill:',
-                err
-              )
-              return {
-                error: `Could not check existing local builds for tag collisions: ${message}. Omit \`tag\` to default to the skill name, or retry.`,
-              }
-            }
 
-            const collidingBuild = existingBuilds.find(
-              (b) => b.tag === trimmedTag
-            )
-            const isSameSkill = Boolean(
-              collidingBuild?.name &&
-              skillName &&
-              collidingBuild.name === skillName
-            )
-            if (collidingBuild && !isSameSkill) {
-              const existingLabel = collidingBuild.name
-                ? `local build "${collidingBuild.name}"`
-                : 'another local build'
-              const exampleSkill = skillName ?? 'my-skill'
-              return {
-                error: `Tag "${trimmedTag}" is already in use by ${existingLabel}. Omit \`tag\` to default to the skill name, or use a registry-qualified reference such as "localhost/${exampleSkill}:v1.0.0" to avoid overwriting it.`,
-              }
-            }
-          }
-
-          const { data, error } = await postApiV1BetaSkillsBuild({
+          const { data, error, response } = await postApiV1BetaSkillsBuild({
             client: apiClient,
             body: {
               path: workdir,
               ...(trimmedTag ? { tag: trimmedTag } : {}),
+              ...(force ? { force: true } : {}),
             },
           })
 
           if (error) {
             const message =
               typeof error === 'string' ? error : JSON.stringify(error)
+            if (response?.status === 409) {
+              log.warn('[AGENTS:skills] build_skill tag conflict:', message)
+              return {
+                error: `Tag conflict: ${message}. Choose a different tag (or omit \`tag\` to default to \`<skill-name>:latest\`), or ask the user to confirm before retrying with \`force: true\`.`,
+              }
+            }
             log.error('[AGENTS:skills] build_skill failed:', message)
             return { error: `Build failed: ${message}` }
           }
@@ -750,9 +716,13 @@ export async function createSkillsAgentTools(
             }
           }
 
+          const fallbackVersion =
+            trimmedTag && !trimmedTag.includes('/') && !trimmedTag.includes(':')
+              ? trimmedTag
+              : undefined
           const effectiveBuild: LocalBuild = build ?? {
             tag: apiReference,
-            ...(trimmedTag ? { version: trimmedTag } : {}),
+            ...(fallbackVersion ? { version: fallbackVersion } : {}),
           }
 
           const name = effectiveBuild.name
@@ -878,7 +848,12 @@ export async function createSkillsAgentTools(
             if (!base) continue
             for (const c of variant.clients) {
               candidates.push(
-                path.join(base, homeSubdirForClient(c), 'skills', trimmed)
+                path.join(
+                  base,
+                  ...skillDirSegmentsForClient(c, variant.scope),
+                  'skills',
+                  trimmed
+                )
               )
             }
           }
