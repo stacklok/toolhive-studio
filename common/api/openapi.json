@@ -159,7 +159,7 @@
             "type": "string"
           },
           "registration_endpoint": {
-            "description": "RegistrationEndpoint is the RFC 7591 registration endpoint URL used\ndirectly, bypassing discovery. Because no discovery is performed,\nserver-capability fields (token_endpoint_auth_methods_supported,\nscopes_supported) are unavailable on this code path; the caller is\nexpected to also supply AuthorizationEndpoint, TokenEndpoint, and an\nexplicit Scopes list on the parent OAuth2UpstreamRunConfig. Auth\nmethod falls back to the resolver's default (client_secret_basic).\n\nMutually exclusive with DiscoveryURL.",
+            "description": "RegistrationEndpoint is the RFC 7591 registration endpoint URL.\n\nFor an OAuth2 upstream it is used directly, bypassing discovery.\nBecause no discovery is performed, server-capability fields\n(token_endpoint_auth_methods_supported, scopes_supported) are\nunavailable on this code path; the caller is expected to also supply\nAuthorizationEndpoint, TokenEndpoint, and an explicit Scopes list on\nthe parent OAuth2UpstreamRunConfig. Auth method falls back to the\nresolver's default (client_secret_basic).\n\nFor an OIDC upstream the client registers here, while the\nauthorization and token endpoints and the advertised auth methods come\nfrom the issuer's discovery document\n({issuer_url}/.well-known/openid-configuration). This endpoint replaces\nany registration_endpoint that document names.\n\nMutually exclusive with DiscoveryURL.",
             "type": "string"
           },
           "registration_probe": {
@@ -3405,12 +3405,16 @@
       "pkg_api_v1.buildPluginRequest": {
         "description": "Request to build a plugin from a local directory",
         "properties": {
+          "force": {
+            "description": "Force overwrites an existing local tag even if it points to a different plugin or non-local artifact",
+            "type": "boolean"
+          },
           "path": {
             "description": "Path to the plugin definition directory",
             "type": "string"
           },
           "tag": {
-            "description": "OCI tag for the built artifact",
+            "description": "Tag or OCI reference for the built artifact (bare tags are scoped to \u003cname\u003e:\u003ctag\u003e)",
             "type": "string"
           }
         },
@@ -3419,12 +3423,16 @@
       "pkg_api_v1.buildSkillRequest": {
         "description": "Request to build a skill from a local directory",
         "properties": {
+          "force": {
+            "description": "Force overwrites an existing local tag even if it points to a different skill or non-local artifact",
+            "type": "boolean"
+          },
           "path": {
             "description": "Path to the skill definition directory",
             "type": "string"
           },
           "tag": {
-            "description": "OCI tag for the built artifact",
+            "description": "Tag or OCI reference for the built artifact (bare tags are scoped to \u003cname\u003e:\u003ctag\u003e)",
             "type": "string"
           }
         },
@@ -6954,6 +6962,16 @@
             },
             "description": "Bad Request"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -7000,10 +7018,10 @@
     },
     "/api/v1beta/plugins/builds/{tag}": {
       "delete": {
-        "description": "Remove a locally-built OCI plugin artifact and its blobs from the local store",
+        "description": "Remove a locally-built OCI plugin artifact and its blobs from the local store.\nThe path parameter may contain slashes (e.g. org/plugin:v1), matched via wildcard route /builds/*.",
         "parameters": [
           {
-            "description": "Artifact tag",
+            "description": "Artifact tag or reference (may contain '/')",
             "in": "path",
             "name": "tag",
             "required": true,
@@ -7022,6 +7040,16 @@
               }
             },
             "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "404": {
             "content": {
@@ -8699,6 +8727,16 @@
             },
             "description": "Bad Request"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "500": {
             "content": {
               "application/json": {
@@ -8745,10 +8783,10 @@
     },
     "/api/v1beta/skills/builds/{tag}": {
       "delete": {
-        "description": "Remove a locally-built OCI skill artifact and its blobs from the local store",
+        "description": "Remove a locally-built OCI skill artifact and its blobs from the local store.\nThe path parameter may contain slashes (e.g. org/skill:v1), matched via wildcard route /builds/*.",
         "parameters": [
           {
-            "description": "Artifact tag",
+            "description": "Artifact tag or reference (may contain '/')",
             "in": "path",
             "name": "tag",
             "required": true,
@@ -8767,6 +8805,16 @@
               }
             },
             "description": "No Content"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "404": {
             "content": {
