@@ -17,7 +17,7 @@ Valid clients:
   - amp-vscode: VS Code Sourcegraph Amp extension
   - amp-vscode-insider: VS Code Insiders Sourcegraph Amp extension
   - amp-windsurf: Windsurf Sourcegraph Amp extension
-  - antigravity: Google Antigravity IDE
+  - antigravity: Google Antigravity (App, IDE, CLI)
   - claude-code: Claude Code CLI
   - cline: VS Code Cline extension
   - codex: OpenAI Codex CLI

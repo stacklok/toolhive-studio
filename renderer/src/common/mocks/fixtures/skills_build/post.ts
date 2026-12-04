@@ -21,3 +21,14 @@ export const mockedPostApiV1BetaSkillsBuild = AutoAPIMock<
       HttpResponse.json({ error: 'SKILL.md missing' }, { status: 400 })
     )
   )
+  .scenario('conflict', (mock) =>
+    mock.overrideHandler(() =>
+      HttpResponse.json(
+        {
+          error:
+            'tag "skill-a:v0.1.0" already points to a build of skill "skill-a" (building "skill-b"); pass --force to overwrite',
+        },
+        { status: 409 }
+      )
+    )
+  )

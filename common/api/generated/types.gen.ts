@@ -229,13 +229,21 @@ export type AuthserverDcrUpstreamConfig = {
    */
   initial_access_token_file?: string
   /**
-   * RegistrationEndpoint is the RFC 7591 registration endpoint URL used
-   * directly, bypassing discovery. Because no discovery is performed,
-   * server-capability fields (token_endpoint_auth_methods_supported,
-   * scopes_supported) are unavailable on this code path; the caller is
-   * expected to also supply AuthorizationEndpoint, TokenEndpoint, and an
-   * explicit Scopes list on the parent OAuth2UpstreamRunConfig. Auth
-   * method falls back to the resolver's default (client_secret_basic).
+   * RegistrationEndpoint is the RFC 7591 registration endpoint URL.
+   *
+   * For an OAuth2 upstream it is used directly, bypassing discovery.
+   * Because no discovery is performed, server-capability fields
+   * (token_endpoint_auth_methods_supported, scopes_supported) are
+   * unavailable on this code path; the caller is expected to also supply
+   * AuthorizationEndpoint, TokenEndpoint, and an explicit Scopes list on
+   * the parent OAuth2UpstreamRunConfig. Auth method falls back to the
+   * resolver's default (client_secret_basic).
+   *
+   * For an OIDC upstream the client registers here, while the
+   * authorization and token endpoints and the advertised auth methods come
+   * from the issuer's discovery document
+   * ({issuer_url}/.well-known/openid-configuration). This endpoint replaces
+   * any registration_endpoint that document names.
    *
    * Mutually exclusive with DiscoveryURL.
    */
@@ -3095,11 +3103,15 @@ export type PkgApiV1BuildListResponse = {
  */
 export type PkgApiV1BuildPluginRequest = {
   /**
+   * Force overwrites an existing local tag even if it points to a different plugin or non-local artifact
+   */
+  force?: boolean
+  /**
    * Path to the plugin definition directory
    */
   path?: string
   /**
-   * OCI tag for the built artifact
+   * Tag or OCI reference for the built artifact (bare tags are scoped to <name>:<tag>)
    */
   tag?: string
 }
@@ -3109,11 +3121,15 @@ export type PkgApiV1BuildPluginRequest = {
  */
 export type PkgApiV1BuildSkillRequest = {
   /**
+   * Force overwrites an existing local tag even if it points to a different skill or non-local artifact
+   */
+  force?: boolean
+  /**
    * Path to the skill definition directory
    */
   path?: string
   /**
-   * OCI tag for the built artifact
+   * Tag or OCI reference for the built artifact (bare tags are scoped to <name>:<tag>)
    */
   tag?: string
 }
@@ -6233,6 +6249,10 @@ export type PostApiV1BetaPluginsBuildErrors = {
    */
   400: string
   /**
+   * Conflict
+   */
+  409: string
+  /**
    * Internal Server Error
    */
   500: string
@@ -6282,7 +6302,7 @@ export type DeleteApiV1BetaPluginsBuildsByTagData = {
   body?: never
   path: {
     /**
-     * Artifact tag
+     * Artifact tag or reference (may contain '/')
      */
     tag: string
   }
@@ -6291,6 +6311,10 @@ export type DeleteApiV1BetaPluginsBuildsByTagData = {
 }
 
 export type DeleteApiV1BetaPluginsBuildsByTagErrors = {
+  /**
+   * Bad Request
+   */
+  400: string
   /**
    * Not Found
    */
@@ -7362,6 +7386,10 @@ export type PostApiV1BetaSkillsBuildErrors = {
    */
   400: string
   /**
+   * Conflict
+   */
+  409: string
+  /**
    * Internal Server Error
    */
   500: string
@@ -7411,7 +7439,7 @@ export type DeleteApiV1BetaSkillsBuildsByTagData = {
   body?: never
   path: {
     /**
-     * Artifact tag
+     * Artifact tag or reference (may contain '/')
      */
     tag: string
   }
@@ -7420,6 +7448,10 @@ export type DeleteApiV1BetaSkillsBuildsByTagData = {
 }
 
 export type DeleteApiV1BetaSkillsBuildsByTagErrors = {
+  /**
+   * Bad Request
+   */
+  400: string
   /**
    * Not Found
    */
