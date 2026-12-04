@@ -39,6 +39,13 @@ overrides:
   # @hey-api/shared 0.5.0 pins cross-spawn 7.0.6 exactly (GHSA-ghv9-86vm-4v8m);
   # ^7.1.0 stays on the 7.x line instead of jumping to 8.x.
   '@hey-api/shared>cross-spawn': '^7.1.2'
+  # mermaid 11.x pins katex ^0.16.x; GHSA-238p-pmpm-9mq7 is fixed only in
+  # 0.18.2+. mermaid 12 itself targets ^0.18.0, so mermaid's renderToString
+  # usage is compatible with the 0.18 line.
+  'mermaid>katex': '^0.18.2'
+  # GHSA-hrxw-jjj6-2g2j / GHSA-qm7q-q8h9-jg8q: fixed in 3.5.0+. Single 3.x line
+  # in the tree (via mermaid ^3.3.3).
+  dompurify: '>=3.5.0'
 
 patchedDependencies:
   electron-installer-redhat@4.0.0: patches/electron-installer-redhat@4.0.0.patch
