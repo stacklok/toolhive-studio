@@ -39,14 +39,21 @@ const SKILL_MD_FILENAME = 'SKILL.md'
 interface ClientSkillPaths {
   user: readonly string[]
   project: readonly string[]
+  /**
+   * Environment variable that relocates this client's user-scope config
+   * directory in ToolHive (`ConfigDirEnvVar` in `pkg/client/config.go`).
+   * When set, user-scope skills live under `<dir>/skills/<name>`.
+   */
+  configDirEnvVar?: string
 }
 
 /**
  * Mapping from ToolHive client identifier (returned in
  * `InstalledSkill.clients`) to the relative path segments (before
  * `skills/<name>`) ToolHive materializes skill files into, matching
- * `pkg/client/config.go` (`SkillsGlobalPath`, `SkillsProjectPath`, and
- * `SkillsPlatformPrefix`). Unknown clients fall back to `[.<clientId>]`.
+ * `pkg/client/config.go` (`SkillsGlobalPath`, `SkillsProjectPath`,
+ * `SkillsPlatformPrefix`, and `ConfigDirEnvVar`). Unknown clients fall back
+ * to `[.<clientId>]`.
  */
 const SKILL_DIR_SEGMENTS_BY_CLIENT: Record<string, ClientSkillPaths> = {
   'amp-cli': { user: ['.agents'], project: ['.agents'] },
@@ -65,7 +72,11 @@ const SKILL_DIR_SEGMENTS_BY_CLIENT: Record<string, ClientSkillPaths> = {
     user: process.platform === 'win32' ? ['opencode'] : ['.config', 'opencode'],
     project: ['.opencode'],
   },
-  pi: { user: ['.pi', 'agent'], project: ['.pi'] },
+  pi: {
+    user: ['.pi', 'agent'],
+    project: ['.pi'],
+    configDirEnvVar: 'PI_CODING_AGENT_DIR',
+  },
   qoder: { user: ['.qoder'], project: ['.qoder'] },
   'roo-code': { user: ['.roo'], project: ['.roo'] },
   trae: { user: ['.agents'], project: ['.agents'] },
@@ -247,13 +258,41 @@ async function fetchInstalledSkills(
   }
 }
 
-function skillDirSegmentsForClient(
+function resolveConfigDirOverride(
+  envVar: string | undefined,
+  homeDir: string
+): string | null {
+  if (!envVar) return null
+  const raw = process.env[envVar]
+  if (!raw) return null
+  let dir = raw
+  if (dir === '~') {
+    dir = homeDir
+  } else if (dir.startsWith('~/') || dir.startsWith('~\\')) {
+    dir = path.join(homeDir, dir.slice(2))
+  }
+  return path.isAbsolute(dir) ? dir : path.resolve(dir)
+}
+
+function candidateSkillDir(
   clientId: string,
-  scope: 'user' | 'project'
-): readonly string[] {
+  scope: 'user' | 'project',
+  base: string,
+  skillName: string,
+  homeDir: string
+): string {
   const entry = SKILL_DIR_SEGMENTS_BY_CLIENT[clientId]
-  if (entry) return entry[scope]
-  return [`.${clientId}`]
+  if (scope === 'user') {
+    const overrideDir = resolveConfigDirOverride(
+      entry?.configDirEnvVar,
+      homeDir
+    )
+    if (overrideDir) {
+      return path.join(overrideDir, 'skills', skillName)
+    }
+  }
+  const segments = entry ? entry[scope] : [`.${clientId}`]
+  return path.join(base, ...segments, 'skills', skillName)
 }
 
 interface ResolvedSkillDir {
@@ -273,8 +312,13 @@ async function resolveSkillDir(
     const base = variant.scope === 'user' ? homeDir : variant.projectRoot
     if (!base) continue
     for (const c of variant.clients) {
-      const segments = skillDirSegmentsForClient(c, variant.scope)
-      const candidate = path.join(base, ...segments, 'skills', summary.name)
+      const candidate = candidateSkillDir(
+        c,
+        variant.scope,
+        base,
+        summary.name,
+        homeDir
+      )
       tried.push(candidate)
       try {
         const s = await fs.stat(candidate)
@@ -723,9 +767,13 @@ export async function createSkillsAgentTools(
 
           const name = effectiveBuild.name
           const resolvedTag = effectiveBuild.tag ?? trimmedTag ?? apiReference
+          const isQualifiedRef =
+            resolvedTag.includes(':') ||
+            resolvedTag.includes('/') ||
+            resolvedTag.includes('@')
           const reference =
             name && resolvedTag
-              ? resolvedTag.startsWith(`${name}:`) || resolvedTag.includes('/')
+              ? isQualifiedRef
                 ? resolvedTag
                 : `${name}:${resolvedTag}`
               : (name ?? resolvedTag ?? apiReference)
@@ -844,12 +892,7 @@ export async function createSkillsAgentTools(
             if (!base) continue
             for (const c of variant.clients) {
               candidates.push(
-                path.join(
-                  base,
-                  ...skillDirSegmentsForClient(c, variant.scope),
-                  'skills',
-                  trimmed
-                )
+                candidateSkillDir(c, variant.scope, base, trimmed, homeDir)
               )
             }
           }

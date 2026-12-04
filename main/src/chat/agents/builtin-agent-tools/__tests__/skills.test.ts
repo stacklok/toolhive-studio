@@ -1236,6 +1236,103 @@ describe('skills bundle — project-scope installs', () => {
       await fs.rm(projectRoot, { recursive: true, force: true }).catch(() => {})
     }
   })
+
+  it('honors PI_CODING_AGENT_DIR for user-scope Pi skills and diagnostic paths while keeping .pi/skills for project scope', async () => {
+    const previousPiDir = process.env.PI_CODING_AGENT_DIR
+    const customPiDir = await fs.mkdtemp(
+      path.join(os.tmpdir(), `skills-pi-override-${nanoid(6)}-`)
+    )
+    const projectRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), `skills-pi-project-${nanoid(6)}-`)
+    )
+    try {
+      process.env.PI_CODING_AGENT_DIR = customPiDir
+
+      const userSkillDir = path.join(customPiDir, 'skills', 'pi-user-skill')
+      await fs.mkdir(userSkillDir, { recursive: true })
+      await fs.writeFile(
+        path.join(userSkillDir, 'SKILL.md'),
+        '# Pi override user skill\n',
+        'utf8'
+      )
+
+      const projectSkillDir = path.join(
+        projectRoot,
+        '.pi',
+        'skills',
+        'pi-project-skill'
+      )
+      await fs.mkdir(projectSkillDir, { recursive: true })
+      await fs.writeFile(
+        path.join(projectSkillDir, 'SKILL.md'),
+        '# Pi project skill\n',
+        'utf8'
+      )
+
+      mockGetApiV1BetaSkills.mockResolvedValue({
+        data: {
+          skills: [
+            {
+              reference: 'pi-user-skill:latest',
+              scope: 'user',
+              clients: ['pi'],
+              metadata: { name: 'pi-user-skill', description: '' },
+            },
+            {
+              reference: 'pi-project-skill:latest',
+              scope: 'project',
+              project_root: projectRoot,
+              clients: ['pi'],
+              metadata: { name: 'pi-project-skill', description: '' },
+            },
+            {
+              reference: 'pi-missing-skill:latest',
+              scope: 'user',
+              clients: ['pi'],
+              metadata: { name: 'pi-missing-skill', description: '' },
+            },
+          ],
+        },
+        error: undefined,
+      })
+
+      const handle = await buildHandle()
+      const loadSkill = handle.tools.load_skill as unknown as {
+        execute: (input: unknown) => Promise<unknown>
+      }
+
+      const userResult = (await loadSkill.execute({
+        name: 'pi-user-skill',
+      })) as { client: string; scope: string; dir: string; body: string }
+      expect(userResult.client).toBe('pi')
+      expect(userResult.scope).toBe('user')
+      expect(userResult.dir).toBe(userSkillDir)
+      expect(userResult.body).toBe('# Pi override user skill\n')
+
+      const projectResult = (await loadSkill.execute({
+        name: 'pi-project-skill',
+      })) as { client: string; scope: string; dir: string; body: string }
+      expect(projectResult.client).toBe('pi')
+      expect(projectResult.scope).toBe('project')
+      expect(projectResult.dir).toBe(projectSkillDir)
+      expect(projectResult.body).toBe('# Pi project skill\n')
+
+      const missingResult = (await loadSkill.execute({
+        name: 'pi-missing-skill',
+      })) as { error: string }
+      expect(missingResult.error).toContain(
+        path.join(customPiDir, 'skills', 'pi-missing-skill')
+      )
+    } finally {
+      if (previousPiDir === undefined) {
+        delete process.env.PI_CODING_AGENT_DIR
+      } else {
+        process.env.PI_CODING_AGENT_DIR = previousPiDir
+      }
+      await fs.rm(customPiDir, { recursive: true, force: true }).catch(() => {})
+      await fs.rm(projectRoot, { recursive: true, force: true }).catch(() => {})
+    }
+  })
 })
 
 describe('skills bundle — build_skill', () => {
@@ -1369,6 +1466,7 @@ describe('skills bundle — build_skill', () => {
       })) as { reference?: string; error?: string }
 
       expect(result.error).toBeUndefined()
+      expect(result.reference).toBe('skill-a:v0.1.0')
       expect(mockPostApiV1BetaSkillsBuild).toHaveBeenCalledWith(
         expect.objectContaining({
           body: {
