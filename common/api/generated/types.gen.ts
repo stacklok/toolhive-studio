@@ -1152,6 +1152,15 @@ export type AuthserverTokenExchangeInboundGrantRunConfig = {
 
 export type AuthserverTokenExchangeIssuerPolicyRunConfig = {
   actor_claim?: string
+  /**
+   * ActorMatcher is a CEL expression over the subject token's verified
+   * claims map (bound as "claims") that authorizes a class of external
+   * actors alongside allowed_actors. An expression that does not compile,
+   * or falls outside the shape rules described in
+   * docs/arch/17-token-exchange-delegation.md (macros range only over
+   * claims fields, no empty [] or {} literals, nesting at most 24 levels
+   * deep), fails validation.
+   */
   actor_matcher?: string
   allow_may_act?: boolean
   allowed_actors?: Array<string>
@@ -1411,6 +1420,10 @@ export type GithubComStacklokToolhivePkgAuthAwsstsRoleMapping = {
    * Examples:
    * - "admins" in claims["groups"]
    * - claims["sub"] == "user123" && !("act" in claims)
+   * An expression outside the shape rules described in
+   * docs/arch/17-token-exchange-delegation.md (macros range only over
+   * claims fields, no empty [] or {} literals, nesting at most 24 levels
+   * deep) is rejected when the role mapper is built.
    * Mutually exclusive with Claim.
    */
   matcher?: string
@@ -5501,15 +5514,18 @@ export type TokenexchangeTrustedIssuer = {
    */
   actor_claim?: string
   /**
-   * ActorMatcher is an admin-authored CEL expression evaluated against the
-   * complete signature-verified JWT claims map as "claims". A true result
-   * authorizes delegation alongside AllowedActors; a syntax or type error
-   * fails configuration validation. An expression that compiles but does
-   * not return bool is NOT caught at that point, though — it compiles
-   * successfully and is only rejected the first time it is evaluated
-   * against a real token, denying that token (and every one after it, since
-   * the expression will never return bool). Any other runtime evaluation
-   * error denies the token the same way.
+   * ActorMatcher is a CEL expression evaluated against the complete
+   * signature-verified JWT claims map as "claims". A true result
+   * authorizes delegation alongside AllowedActors. A syntax or type error
+   * fails configuration validation, as does an expression outside the
+   * shape rules described in docs/arch/17-token-exchange-delegation.md
+   * (macros range only over claims fields, no empty [] or {} literals,
+   * nesting at most 24 levels deep). An expression that
+   * compiles but does not return bool is NOT caught at that point,
+   * though — it compiles successfully and is only rejected the first time
+   * it is evaluated against a real token, denying that token (and every
+   * one after it, since the expression will never return bool). Any other
+   * runtime evaluation error denies the token the same way.
    */
   actor_matcher?: string
   /**
@@ -5618,6 +5634,7 @@ export type TypesRateLimitBucket = {
    * instantaneously before the bucket is depleted.
    * +kubebuilder:validation:Required
    * +kubebuilder:validation:Minimum=1
+   * +kubebuilder:validation:Maximum=2147483647
    */
   maxTokens?: number
   refillPeriod?: V1Duration
@@ -5723,6 +5740,9 @@ export type V0ServerMeta = {
  * The effective refill rate is maxTokens / refillPeriod tokens per second.
  * Format: Go duration string (e.g., "1m0s", "30s", "1h0m0s").
  * +kubebuilder:validation:Required
+ * +kubebuilder:validation:Type=string
+ * +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
+ * +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="refillPeriod must be a positive duration"
  */
 export type V1Duration = {
   [key: string]: unknown
