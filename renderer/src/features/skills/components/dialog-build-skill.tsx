@@ -79,16 +79,7 @@ function formatBuildConflictMessage(rawMessage: string): string {
 }
 
 function getBuildErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (typeof err === 'object' && err !== null && 'error' in err) {
-    return String((err as { error: unknown }).error)
-  }
-  if (typeof err === 'string') {
-    return err
-  }
-  return 'Failed to build skill'
+  return err instanceof Error ? err.message : 'Failed to build skill'
 }
 
 interface DialogBuildSkillProps {
@@ -140,6 +131,7 @@ export function DialogBuildSkill({
     const selected = await window.electronAPI.selectFolder()
     if (selected) {
       trackEvent('Skills: build path selected')
+      setForceOverwriteTarget(null)
       form.setValue('path', selected, { shouldValidate: true })
     }
   }
@@ -257,6 +249,10 @@ export function DialogBuildSkill({
                       <FormControl>
                         <Input
                           {...field}
+                          onChange={(e) => {
+                            setForceOverwriteTarget(null)
+                            field.onChange(e)
+                          }}
                           placeholder="Paste or type a folder path..."
                           autoComplete="off"
                           spellCheck={false}
@@ -290,6 +286,10 @@ export function DialogBuildSkill({
                     <FormControl>
                       <Input
                         {...field}
+                        onChange={(e) => {
+                          setForceOverwriteTarget(null)
+                          field.onChange(e)
+                        }}
                         placeholder="e.g. v1.0.0 or my-skill:v1.0.0"
                         autoComplete="off"
                         spellCheck={false}

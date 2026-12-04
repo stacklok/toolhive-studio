@@ -50,10 +50,6 @@ interface ClientSkillPaths {
  */
 const SKILL_DIR_SEGMENTS_BY_CLIENT: Record<string, ClientSkillPaths> = {
   'amp-cli': { user: ['.agents'], project: ['.agents'] },
-  'amp-cursor': { user: ['.agents'], project: ['.agents'] },
-  'amp-vscode': { user: ['.agents'], project: ['.agents'] },
-  'amp-vscode-insider': { user: ['.agents'], project: ['.agents'] },
-  'amp-windsurf': { user: ['.agents'], project: ['.agents'] },
   antigravity: { user: ['.gemini', 'config'], project: ['.agents'] },
   'claude-code': { user: ['.claude'], project: ['.claude'] },
   cline: { user: ['.cline'], project: ['.cline'] },

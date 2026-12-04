@@ -470,7 +470,7 @@ describe('DialogBuildSkill', () => {
       screen.getByRole('button', { name: /overwrite and build/i })
     ).toBeInTheDocument()
 
-    // Editing the tag clears the overwrite prompt
+    // Editing the tag clears the overwrite prompt and does not silently restore it
     await user.clear(tagInput)
     await user.type(tagInput, 'v0.1.0')
 
@@ -481,9 +481,14 @@ describe('DialogBuildSkill', () => {
       ).toBeInTheDocument()
     })
 
-    // Switching back to the colliding tag restores the confirmation state
+    // Re-typing the colliding tag requires a fresh server check before offering overwrite
     await user.clear(tagInput)
     await user.type(tagInput, '  skill-a:v0.1.0  ')
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^build$/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
 
     await waitFor(() => {
       expect(
@@ -499,12 +504,16 @@ describe('DialogBuildSkill', () => {
       const postCalls = rec.recordedRequests.filter(
         (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
       )
-      expect(postCalls).toHaveLength(2)
+      expect(postCalls).toHaveLength(3)
       expect(postCalls[0]?.payload).toEqual({
         path: '/home/user/skill-b',
         tag: 'skill-a:v0.1.0',
       })
       expect(postCalls[1]?.payload).toEqual({
+        path: '/home/user/skill-b',
+        tag: 'skill-a:v0.1.0',
+      })
+      expect(postCalls[2]?.payload).toEqual({
         path: '/home/user/skill-b',
         tag: 'skill-a:v0.1.0',
         force: true,
