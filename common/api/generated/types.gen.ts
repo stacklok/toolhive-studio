@@ -1233,6 +1233,14 @@ export type AuthserverUpstreamRunConfig = {
   oauth2_config?: AuthserverOAuth2UpstreamRunConfig
   oidc_config?: AuthserverOidcUpstreamRunConfig
   /**
+   * Required controls whether this upstream must be reachable at startup.
+   * Unset or true keeps the fail-fast behavior. False lets an "oidc" upstream
+   * other than the first start unavailable while its discovery is retried in
+   * the background; see "Optional Upstreams at Startup" in
+   * docs/arch/10-virtual-mcp-architecture.md.
+   */
+  required?: boolean
+  /**
    * Type specifies the provider type: "oidc" or "oauth2".
    */
   type?: string
