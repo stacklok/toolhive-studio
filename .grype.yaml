@@ -191,6 +191,33 @@ ignore:
     reason: >-
       Same build-only node-gyp dependency and tar 8.x breaking-API constraint
       as GHSA-25mm-r35j-6hgm above.
+  - vulnerability: GHSA-9239-v992-p74f
+    package:
+      name: tar
+      version: 7.5.24
+      type: npm
+    reason: >-
+      Same build-only node-gyp dependency and tar 8.x breaking-API constraint
+      as GHSA-25mm-r35j-6hgm above. GHSA-9239-v992-p74f is a memory-exhaustion
+      DoS when inflating attacker-controlled compressed archives; node-gyp only
+      extracts official Node.js header tarballs downloaded over HTTPS from
+      nodejs.org, and is not invoked in normal builds.
+  - vulnerability: GHSA-c6wh-w8c3-cv3g
+    package:
+      name: glob
+      version: 7.2.3
+      type: npm
+    reason: >-
+      glob 7.2.3 is a packaging-only transitive dependency of
+      electron-installer-common 0.10.4 (maker-deb / maker-rpm),
+      @electron/asar 3.4.1 and rimraf 2.6.3 (via electron-winstaller /
+      maker-squirrel) and is never shipped in the packaged application; the
+      production tree (@sentry/*) already uses patched glob 14.0.7.
+      GHSA-c6wh-w8c3-cv3g affects the absolute `ignore` composition in
+      src/ignore.ts introduced in glob v9+, which does not exist in 7.x, and no
+      7.x consumer passes an `ignore` option. The fix requires glob 14.x,
+      whose promise-only API is incompatible with these callback-based
+      consumers, and all parents are already on their latest releases.
 
 exclude:
   - '**/node_modules/**'
