@@ -672,6 +672,7 @@ describe('convertCreateRequestToFormData', () => {
     expect(result).toEqual({
       name: 'docker-server',
       transport: 'stdio',
+      proxy_mode: 'streamable-http',
       proxy_port: undefined,
       permission_profile: undefined,
       group: 'default',
@@ -731,6 +732,26 @@ describe('convertCreateRequestToFormData', () => {
       protocol: 'npx',
       package_name: 'my-package',
     })
+  })
+
+  it('preserves target_port for streamable-http transport (docker_image)', () => {
+    const createRequest: V1CreateRequest = {
+      name: 'streamable-http-server',
+      image: 'ghcr.io/test/server',
+      transport: 'stdio',
+      proxy_mode: 'streamable-http',
+      target_port: 8080,
+      cmd_arguments: [],
+      env_vars: {},
+    }
+
+    const result = convertCreateRequestToFormData(createRequest)
+
+    // target_port should be preserved from createRequest.target_port, not set to 0
+    expect(result.target_port).toBe(8080)
+    expect(result.transport).toBe('stdio')
+    expect(result.proxy_mode).toBe('streamable-http')
+    expect(result.type).toBe('docker_image')
   })
 
   it('reads allow_docker_gateway back into allowHostAccess', () => {
