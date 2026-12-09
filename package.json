@@ -86,7 +86,7 @@
     "knip": "^6.49.0",
     "lint-staged": "^17.6.3",
     "memfs": "^4.80.1",
-    "msw": "^3.0.8",
+    "msw": "^3.0.9",
     "prettier": "3.10.1",
     "prettier-plugin-classnames": "^0.10.5",
     "prettier-plugin-merge": "^0.10.2",
