@@ -46,6 +46,13 @@ overrides:
   # GHSA-hrxw-jjj6-2g2j / GHSA-qm7q-q8h9-jg8q: fixed in 3.5.0+. Single 3.x line
   # in the tree (via mermaid ^3.3.3).
   dompurify: '>=3.5.0'
+  # @electron/rebuild 4.2.x declares node-gyp ^12.2.0, which pins tar ^7 (22
+  # tar <8 advisories incl. GHSA-5qxq-cgm8-6j7r / GHSA-343g-5v7x-x325).
+  # node-gyp 13.2.0 is the first release on tar ^8.0.2; its programmatic API
+  # used by @electron/rebuild's worker is unchanged.
+  '@electron/rebuild>node-gyp': '>=13.2.0'
 
 patchedDependencies:
   electron-installer-redhat@4.0.0: patches/electron-installer-redhat@4.0.0.patch
+minimumReleaseAgeExclude:
+  - node-gyp@13.2.0
