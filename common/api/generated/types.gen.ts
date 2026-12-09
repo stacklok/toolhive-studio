@@ -68,9 +68,9 @@ export type AuditConfig = {
   /**
    * MaxDelegationDepth caps how many nested RFC 8693 "act" entries are
    * recorded in an audit event's delegation chain. Deeper chains are
-   * truncated (marked with truncated=true). Defaults to 10 when unset.
+   * truncated (marked with truncated=true). Defaults to 16 when unset.
    * +kubebuilder:validation:Minimum=1
-   * +kubebuilder:default=10
+   * +kubebuilder:default=16
    * +optional
    */
   maxDelegationDepth?: number
