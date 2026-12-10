@@ -186,7 +186,7 @@ overrides:
   icon-gen>sharp: 0.35.6
   '@hey-api/shared>cross-spawn': ^7.1.2
   mermaid>katex: ^0.18.2
-  dompurify: '>=3.5.0'
+  dompurify: '>=3.5.1'
   '@electron/rebuild>node-gyp': '>=13.2.0'
 
 patchedDependencies:
