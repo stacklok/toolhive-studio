@@ -33,7 +33,7 @@ overrides:
   # Only overrides where parent ranges cannot reach a patched version.
   # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0 exactly; 4.3.2 is the
   # patched 4.x release.
-  js-yaml: 4.3.2
+  js-yaml: 4.3.3
   # icon-gen declares sharp ^0.33.4 (0.33.x only).
   'icon-gen>sharp': 0.35.6
   # @hey-api/shared 0.5.0 pins cross-spawn 7.0.6 exactly (GHSA-ghv9-86vm-4v8m);
