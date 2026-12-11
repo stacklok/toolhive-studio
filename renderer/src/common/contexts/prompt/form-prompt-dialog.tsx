@@ -9,7 +9,7 @@ import {
 import { Button } from '@/common/components/ui/button'
 import { ScrollArea } from '@/common/components/ui/scroll-area'
 import type { ReactHookFormPromptConfig } from '.'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import type { UseFormReturn } from 'react-hook-form'
 
@@ -34,11 +34,15 @@ export function FormDialog({
     mode: 'onChange',
   })
 
-  // Reset form with new default values when config changes.
-  // This is needed when showing multiple prompts in sequence with different defaults.
-  // For example: first prompt returns "default", second prompt should show "server-default" not "default".
+  const prevDefaultValuesRef = useRef(config.defaultValues)
+
+  // Only reset when defaultValues actually change after mount, preserving field
+  // refs so a subsequent async form.trigger() isn't treated as stale by RHF.
   useEffect(() => {
-    form.reset(config.defaultValues)
+    if (prevDefaultValuesRef.current !== config.defaultValues) {
+      prevDefaultValuesRef.current = config.defaultValues
+      form.reset(config.defaultValues, { keepFieldsRef: true })
+    }
     // Optionally validate immediately to show errors for invalid defaults
     if (config.validateOnMount) {
       void form.trigger()
