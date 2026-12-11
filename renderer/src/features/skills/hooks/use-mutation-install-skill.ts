@@ -20,7 +20,7 @@ export class InstallSkillError extends Error {
   }
 }
 
-function extractInstallErrorMessage(error: unknown): string {
+export function extractInstallErrorMessage(error: unknown): string {
   if (typeof error === 'string' && error.trim()) {
     return error.trim()
   }

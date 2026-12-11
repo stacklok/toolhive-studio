@@ -44,6 +44,7 @@ import {
 import { TooltipInfoIcon } from '@/common/components/ui/tooltip-info-icon'
 import { ChevronDown, FolderOpenIcon, TriangleAlertIcon } from 'lucide-react'
 import {
+  extractInstallErrorMessage,
   InstallSkillError,
   useMutationInstallSkill,
 } from '../hooks/use-mutation-install-skill'
@@ -94,10 +95,7 @@ function getSourceConflictMessage(existingSource?: string): string {
 }
 
 function isDependencyInstallError(message: string): boolean {
-  return (
-    /\binstalling dependency\b/i.test(message) ||
-    /\bdependency\s+"[^"]+"\s+of\b/i.test(message)
-  )
+  return /\binstalling dependency\b/i.test(message)
 }
 
 function getForceOverwriteConflict(
@@ -148,19 +146,6 @@ function matchesForceOverwriteTarget(
     target.clients.length === normalizedClients.length &&
     target.clients.every((client, idx) => client === normalizedClients[idx])
   )
-}
-
-function getInstallErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (typeof err === 'object' && err !== null && 'error' in err) {
-    return String((err as { error: unknown }).error)
-  }
-  if (typeof err === 'string') {
-    return err
-  }
-  return 'Failed to install skill'
 }
 
 interface DialogInstallSkillProps {
@@ -272,7 +257,7 @@ export function DialogInstallSkill({
       setForceOverwriteTarget(null)
       onOpenChange(false)
     } catch (err) {
-      const message = getInstallErrorMessage(err)
+      const message = extractInstallErrorMessage(err)
       const conflict = getForceOverwriteConflict(err, message)
       if (conflict) {
         setForceOverwriteTarget({

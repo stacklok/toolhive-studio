@@ -880,7 +880,6 @@ describe('Skill source conflict handling', () => {
   })
 
   it('clears overwrite confirmation and omits force when clients change after a conflict', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const user = userEvent.setup()
     const rec = recordRequests()
     let callCount = 0
@@ -957,7 +956,5 @@ describe('Skill source conflict handling', () => {
       })
       expect(posts[1]?.payload).not.toHaveProperty('force')
     })
-
-    consoleSpy.mockRestore()
   })
 })
