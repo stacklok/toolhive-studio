@@ -1,93 +1,93 @@
 {
-  "tag": "v0.43.0",
+  "tag": "v0.44.0",
   "prerelease": false,
-  "published_at": "2026-12-04T12:06:47Z",
+  "published_at": "2026-12-11T17:26:31Z",
   "base_url": "https://stacklok.github.io/toolhive-studio",
   "assets": [
     {
       "name": "com.stacklok.ToolHive_aarch64.flatpak",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/arm64/com.stacklok.ToolHive_aarch64.flatpak",
-      "size": 130533296
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/arm64/com.stacklok.ToolHive_aarch64.flatpak",
+      "size": 130684568
     },
     {
       "name": "com.stacklok.ToolHive_x86_64.flatpak",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/x64/com.stacklok.ToolHive_x86_64.flatpak",
-      "size": 140217392
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/x64/com.stacklok.ToolHive_x86_64.flatpak",
+      "size": 140723128
     },
     {
       "name": "RELEASES",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/win32/x64/RELEASES",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/win32/x64/RELEASES",
       "size": 77
     },
     {
       "name": "RELEASES.json",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/darwin/x64/RELEASES.json",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/darwin/x64/RELEASES.json",
       "size": 267
     },
     {
-      "name": "ToolHive-0.43.0-1.arm64.rpm",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/arm64/ToolHive-0.43.0-1.arm64.rpm",
-      "size": 145298505
+      "name": "ToolHive-0.44.0-1.arm64.rpm",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/arm64/ToolHive-0.44.0-1.arm64.rpm",
+      "size": 145808041
     },
     {
-      "name": "ToolHive-0.43.0-1.x86_64.rpm",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/x64/ToolHive-0.43.0-1.x86_64.rpm",
-      "size": 155751607
+      "name": "ToolHive-0.44.0-1.x86_64.rpm",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/x64/ToolHive-0.44.0-1.x86_64.rpm",
+      "size": 156417715
     },
     {
-      "name": "ToolHive-0.43.0-full.nupkg",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/win32/x64/ToolHive-0.43.0-full.nupkg",
-      "size": 220683337
+      "name": "ToolHive-0.44.0-full.nupkg",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/win32/x64/ToolHive-0.44.0-full.nupkg",
+      "size": 221215742
     },
     {
       "name": "ToolHive-arm64.dmg",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/darwin/arm64/ToolHive-arm64.dmg",
-      "size": 184092398
+      "url": "https://releases.toolhive.dev/stable/0.44.0/darwin/arm64/ToolHive-arm64.dmg",
+      "size": 184569785
     },
     {
-      "name": "ToolHive-darwin-arm64-0.43.0.zip",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/darwin/arm64/ToolHive-darwin-arm64-0.43.0.zip",
-      "size": 183033086
+      "name": "ToolHive-darwin-arm64-0.44.0.zip",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/darwin/arm64/ToolHive-darwin-arm64-0.44.0.zip",
+      "size": 183509707
     },
     {
-      "name": "ToolHive-darwin-x64-0.43.0.zip",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/darwin/x64/ToolHive-darwin-x64-0.43.0.zip",
-      "size": 196174367
+      "name": "ToolHive-darwin-x64-0.44.0.zip",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/darwin/x64/ToolHive-darwin-x64-0.44.0.zip",
+      "size": 196818769
     },
     {
       "name": "toolhive-studio-linux-arm64.tar.gz",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/arm64/toolhive-studio-linux-arm64.tar.gz",
-      "size": 193095524
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/arm64/toolhive-studio-linux-arm64.tar.gz",
+      "size": 193741483
     },
     {
       "name": "toolhive-studio-linux-x64.tar.gz",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/x64/toolhive-studio-linux-x64.tar.gz",
-      "size": 194999032
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/x64/toolhive-studio-linux-x64.tar.gz",
+      "size": 195774578
     },
     {
-      "name": "ToolHive-win32-x64-0.43.0.zip",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/win32/x64/ToolHive-win32-x64-0.43.0.zip",
-      "size": 226625995
+      "name": "ToolHive-win32-x64-0.44.0.zip",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/win32/x64/ToolHive-win32-x64-0.44.0.zip",
+      "size": 227180112
     },
     {
       "name": "ToolHive-x64.dmg",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/darwin/x64/ToolHive-x64.dmg",
-      "size": 197032890
+      "url": "https://releases.toolhive.dev/stable/0.44.0/darwin/x64/ToolHive-x64.dmg",
+      "size": 197658173
     },
     {
       "name": "ToolHive.Setup.exe",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/win32/x64/ToolHive%20Setup.exe",
-      "size": 221632592
+      "url": "https://releases.toolhive.dev/stable/0.44.0/win32/x64/ToolHive%20Setup.exe",
+      "size": 222165584
     },
     {
-      "name": "toolhive_0.43.0_amd64.deb",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/x64/toolhive_0.43.0_amd64.deb",
-      "size": 141181152
+      "name": "toolhive_0.44.0_amd64.deb",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/x64/toolhive_0.44.0_amd64.deb",
+      "size": 141656172
     },
     {
-      "name": "toolhive_0.43.0_arm64.deb",
-      "url": "https://releases.toolhive.dev/stable/0.43.0/linux/arm64/toolhive_0.43.0_arm64.deb",
-      "size": 130877984
+      "name": "toolhive_0.44.0_arm64.deb",
+      "url": "https://releases.toolhive.dev/stable/0.44.0/linux/arm64/toolhive_0.44.0_arm64.deb",
+      "size": 131382284
     }
   ]
 }
