@@ -99,4 +99,57 @@ describe('useCopyServerToGroup', () => {
       expect(createWorkloadRequest?.payload).not.toHaveProperty('image')
     })
   })
+
+  it('preserves allow_docker_gateway when copying a local server', async () => {
+    const rec = recordRequests()
+    const wrapper = createWrapper()
+
+    const localServerConfig: V1CreateRequest = {
+      name: 'mcp-local',
+      image: 'ghcr.io/example/mcp-local:latest',
+      transport: 'stdio',
+      network_isolation: true,
+      allow_docker_gateway: true,
+      permission_profile: {
+        network: {
+          outbound: {
+            insecure_allow_all: true,
+          },
+        },
+      },
+    }
+
+    mockedGetApiV1BetaWorkloadsByName.override((data) => ({
+      ...data,
+      ...localServerConfig,
+    }))
+
+    mockedPostApiV1BetaWorkloads.override(() => ({
+      name: 'mcp-local-copy',
+      port: 8080,
+    }))
+
+    const { result } = renderHook(() => useCopyServerToGroup('mcp-local'), {
+      wrapper,
+    })
+
+    await act(async () => {
+      result.current.copyServerToGroup('test-group', 'mcp-local-copy')
+    })
+
+    await waitFor(() => {
+      const createWorkloadRequest = rec.recordedRequests.find(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/workloads'
+      )
+
+      expect(createWorkloadRequest).toBeDefined()
+      expect(createWorkloadRequest?.payload).toMatchObject({
+        name: 'mcp-local-copy',
+        image: 'ghcr.io/example/mcp-local:latest',
+        network_isolation: true,
+        allow_docker_gateway: true,
+        group: 'test-group',
+      })
+    })
+  })
 })

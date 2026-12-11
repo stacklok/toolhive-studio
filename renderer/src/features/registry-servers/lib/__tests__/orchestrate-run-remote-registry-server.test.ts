@@ -24,4 +24,14 @@ describe('convertCreateRequestToFormData', () => {
     })
     expect(result.name).toBe('my-server')
   })
+
+  it('preserves oauth_config.resource from registry metadata', () => {
+    const result = convertCreateRequestToFormData({
+      ...baseRequest,
+      oauth_config: {
+        resource: 'https://mcp.example.com/mcp',
+      },
+    })
+    expect(result.oauth_config.resource).toBe('https://mcp.example.com/mcp')
+  })
 })

@@ -43,7 +43,11 @@ import {
 } from '@/common/components/ui/select'
 import { TooltipInfoIcon } from '@/common/components/ui/tooltip-info-icon'
 import { ChevronDown, FolderOpenIcon, TriangleAlertIcon } from 'lucide-react'
-import { useMutationInstallSkill } from '../hooks/use-mutation-install-skill'
+import {
+  extractInstallErrorMessage,
+  InstallSkillError,
+  useMutationInstallSkill,
+} from '../hooks/use-mutation-install-skill'
 import { parseSkillReference } from '../lib/skill-reference'
 import { trackEvent } from '@/common/lib/analytics'
 import { THV_DISPLAY_NAME } from '@common/app-info'
@@ -69,41 +73,79 @@ const formSchema = z
 
 type FormSchema = z.infer<typeof formSchema>
 
+type ForceOverwriteConflict =
+  { kind: 'unmanaged' } | { kind: 'source-conflict'; existingSource?: string }
+
 type ForceOverwriteTarget = {
   name: string
   scope: FormSchema['scope']
   project_root: string
+  version: string
+  clients: string[]
+  conflict: ForceOverwriteConflict
 }
 
 const UNMANAGED_SKILL_CONFLICT_MESSAGE = `A skill with this name already exists on your computer and is not managed by ${THV_DISPLAY_NAME}. Installing will replace the existing files. This cannot be undone.`
 
-function isUnmanagedSkillConflict(message: string): boolean {
-  return /exists but is not managed[\s\S]*use force/i.test(message)
+function getSourceConflictMessage(existingSource?: string): string {
+  if (existingSource) {
+    return `This skill is already installed from "${existingSource}". Installing will replace the existing files and switch its source. This cannot be undone.`
+  }
+  return 'This skill is already installed from a different source. Installing will replace the existing files and switch its source. This cannot be undone.'
+}
+
+function isDependencyInstallError(message: string): boolean {
+  return /\binstalling dependency\b/i.test(message)
+}
+
+function getForceOverwriteConflict(
+  err: unknown,
+  message: string
+): ForceOverwriteConflict | null {
+  if (!(err instanceof InstallSkillError) || err.status !== 409) {
+    return null
+  }
+  if (isDependencyInstallError(message)) {
+    return null
+  }
+  if (/exists but is not managed[\s\S]*use force/i.test(message)) {
+    return { kind: 'unmanaged' }
+  }
+  if (
+    /is already installed from [\s\S]+;\s*use force to replace/i.test(message)
+  ) {
+    const quotedMatch = message.match(
+      /is already installed from "([^"\\]+)";\s*use force to replace/i
+    )
+    return {
+      kind: 'source-conflict',
+      existingSource: quotedMatch?.[1]?.trim(),
+    }
+  }
+  return null
+}
+
+function normalizeClients(clients: string[] | undefined): string[] {
+  return [...(clients ?? [])].sort()
 }
 
 function matchesForceOverwriteTarget(
   target: ForceOverwriteTarget | null,
-  values: Pick<FormSchema, 'name' | 'scope' | 'project_root'>
+  values: Pick<
+    FormSchema,
+    'name' | 'scope' | 'project_root' | 'version' | 'clients'
+  >
 ): boolean {
   if (!target) return false
+  const normalizedClients = normalizeClients(values.clients)
   return (
     target.name === values.name &&
     target.scope === values.scope &&
-    target.project_root === (values.project_root ?? '')
+    target.project_root === (values.project_root ?? '') &&
+    target.version === (values.version ?? '') &&
+    target.clients.length === normalizedClients.length &&
+    target.clients.every((client, idx) => client === normalizedClients[idx])
   )
-}
-
-function getInstallErrorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message
-  }
-  if (typeof err === 'object' && err !== null && 'error' in err) {
-    return String((err as { error: unknown }).error)
-  }
-  if (typeof err === 'string') {
-    return err
-  }
-  return 'Failed to install skill'
 }
 
 interface DialogInstallSkillProps {
@@ -155,12 +197,16 @@ export function DialogInstallSkill({
   const name = useWatch({ control: form.control, name: 'name' })
   const scope = useWatch({ control: form.control, name: 'scope' })
   const projectRoot = useWatch({ control: form.control, name: 'project_root' })
+  const version = useWatch({ control: form.control, name: 'version' })
+  const clients = useWatch({ control: form.control, name: 'clients' })
   const needsForceOverwrite = matchesForceOverwriteTarget(
     forceOverwriteTarget,
     {
       name,
       scope,
       project_root: projectRoot,
+      version,
+      clients,
     }
   )
   // Subscribe to dirtyFields so the blur splitter below can reliably
@@ -211,12 +257,16 @@ export function DialogInstallSkill({
       setForceOverwriteTarget(null)
       onOpenChange(false)
     } catch (err) {
-      const message = getInstallErrorMessage(err)
-      if (isUnmanagedSkillConflict(message)) {
+      const message = extractInstallErrorMessage(err)
+      const conflict = getForceOverwriteConflict(err, message)
+      if (conflict) {
         setForceOverwriteTarget({
           name: values.name,
           scope: values.scope,
           project_root: values.project_root ?? '',
+          version: values.version ?? '',
+          clients: normalizeClients(values.clients),
+          conflict,
         })
         return
       }
@@ -234,12 +284,20 @@ export function DialogInstallSkill({
             Install a skill by providing its name or OCI reference.
           </DialogDescription>
         </DialogHeader>
-        {needsForceOverwrite ? (
+        {needsForceOverwrite && forceOverwriteTarget ? (
           <Alert variant="destructive">
             <TriangleAlertIcon className="size-4" />
-            <AlertTitle>Skill already exists</AlertTitle>
+            <AlertTitle>
+              {forceOverwriteTarget.conflict.kind === 'source-conflict'
+                ? 'Skill installed from a different source'
+                : 'Skill already exists'}
+            </AlertTitle>
             <AlertDescription>
-              {UNMANAGED_SKILL_CONFLICT_MESSAGE}
+              {forceOverwriteTarget.conflict.kind === 'source-conflict'
+                ? getSourceConflictMessage(
+                    forceOverwriteTarget.conflict.existingSource
+                  )
+                : UNMANAGED_SKILL_CONFLICT_MESSAGE}
             </AlertDescription>
           </Alert>
         ) : (

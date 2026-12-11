@@ -90,6 +90,109 @@ describe('getFormSchemaRemoteMcp', () => {
     })
   })
 
+  describe('oauth_config.resource validation', () => {
+    it('passes with a valid canonical resource URI', () => {
+      const input = {
+        ...baseValidInput,
+        oauth_config: {
+          ...baseValidInput.oauth_config,
+          resource: 'https://mcp.example.com/mcp',
+        },
+      }
+
+      const result = getFormSchemaRemoteMcp([]).safeParse(input)
+      expect(result.success, `${result.error}`).toBe(true)
+    })
+
+    it('passes when resource is empty or whitespace', () => {
+      const input = {
+        ...baseValidInput,
+        oauth_config: {
+          ...baseValidInput.oauth_config,
+          resource: '   ',
+        },
+      }
+
+      const result = getFormSchemaRemoteMcp([]).safeParse(input)
+      expect(result.success, `${result.error}`).toBe(true)
+    })
+
+    it('fails when resource is missing a scheme or authority slashes', () => {
+      for (const badResource of [
+        'mcp.example.com/mcp',
+        'https:/mcp.example.com/mcp',
+        'http:example.com',
+      ]) {
+        const input = {
+          ...baseValidInput,
+          oauth_config: {
+            ...baseValidInput.oauth_config,
+            resource: badResource,
+          },
+        }
+
+        const result = getFormSchemaRemoteMcp([]).safeParse(input)
+        expect(result.success).toBe(false)
+        const resourceError = result.error?.issues.find(
+          (issue) => issue.path.join('.') === 'oauth_config.resource'
+        )
+        expect(resourceError?.message).toMatch(/scheme and host/i)
+      }
+    })
+
+    it('fails when resource has no host', () => {
+      const input = {
+        ...baseValidInput,
+        oauth_config: {
+          ...baseValidInput.oauth_config,
+          resource: 'urn:example:mcp',
+        },
+      }
+
+      const result = getFormSchemaRemoteMcp([]).safeParse(input)
+      expect(result.success).toBe(false)
+      const resourceError = result.error?.issues.find(
+        (issue) => issue.path.join('.') === 'oauth_config.resource'
+      )
+      expect(resourceError?.message).toMatch(/scheme and host/i)
+    })
+
+    it('fails when resource contains a fragment', () => {
+      const input = {
+        ...baseValidInput,
+        oauth_config: {
+          ...baseValidInput.oauth_config,
+          resource: 'https://mcp.example.com/mcp#section',
+        },
+      }
+
+      const result = getFormSchemaRemoteMcp([]).safeParse(input)
+      expect(result.success).toBe(false)
+      const resourceError = result.error?.issues.find(
+        (issue) => issue.path.join('.') === 'oauth_config.resource'
+      )
+      expect(resourceError?.message).toMatch(/fragment/i)
+    })
+
+    it('ignores stale resource values when auth_type is bearer_token', () => {
+      const input = {
+        ...baseValidInput,
+        auth_type: 'bearer_token' as const,
+        oauth_config: {
+          ...baseValidInput.oauth_config,
+          bearer_token: {
+            name: 'BEARER_TOKEN_TEST',
+            value: { secret: 'token-value', isFromStore: false },
+          },
+          resource: 'not-a-valid-uri',
+        },
+      }
+
+      const result = getFormSchemaRemoteMcp([]).safeParse(input)
+      expect(result.success, `${result.error}`).toBe(true)
+    })
+  })
+
   describe('auth_type: "oauth2"', () => {
     const oauth2Input = {
       ...baseValidInput,

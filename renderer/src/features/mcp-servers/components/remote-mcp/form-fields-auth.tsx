@@ -21,11 +21,12 @@ import {
 import type { SecretFieldValue } from '@/common/types/secrets'
 
 const AUTH_FIELD_MATRIX = {
-  auto_discovered: ['callback_port'],
+  auto_discovered: ['callback_port', 'resource'],
   bearer_token: ['bearer_token'],
   oidc: [
     'callback_port',
     'issuer',
+    'resource',
     'client_id',
     'client_secret',
     'use_pkce',
@@ -35,6 +36,7 @@ const AUTH_FIELD_MATRIX = {
     'callback_port',
     'authorize_url',
     'token_url',
+    'resource',
     'client_id',
     'client_secret',
     'scopes',
@@ -347,6 +349,47 @@ export function FormFieldsAuth({
                   data-1p-ignore
                   placeholder="e.g. https://auth.example.com/oauth/token"
                   value={field.value}
+                  onChange={(e) => {
+                    field.onChange(e.target.value)
+                    debouncedTrigger()
+                  }}
+                  name={field.name}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+
+      {showField('resource') && (
+        <FormField
+          control={form.control}
+          name="oauth_config.resource"
+          render={({ field }) => (
+            <FormItem>
+              <div className="flex items-center gap-1">
+                <FormLabel htmlFor={field.name}>
+                  Resource URL{' '}
+                  <span className="text-muted-foreground font-normal">
+                    (optional)
+                  </span>
+                </FormLabel>
+                <TooltipInfoIcon className="max-w-72">
+                  OAuth 2.0 resource indicator (RFC 8707). Set this to match the
+                  server&apos;s published Protected Resource Metadata resource
+                  URI when connecting through a port-forward, ingress, or
+                  alternate hostname.
+                </TooltipInfoIcon>
+              </div>
+              <FormControl>
+                <Input
+                  id={field.name}
+                  autoCorrect="off"
+                  autoComplete="off"
+                  data-1p-ignore
+                  placeholder="e.g. https://mcp.example.com/mcp"
+                  value={field.value ?? ''}
                   onChange={(e) => {
                     field.onChange(e.target.value)
                     debouncedTrigger()

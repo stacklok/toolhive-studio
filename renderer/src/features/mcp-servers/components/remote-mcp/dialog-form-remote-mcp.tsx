@@ -39,6 +39,7 @@ const DEFAULT_FORM_VALUES: FormSchemaRemoteMcp = {
     bearer_token: undefined,
     issuer: '',
     oauth_params: {},
+    resource: '',
     scopes: '',
     skip_browser: false,
     token_url: '',
