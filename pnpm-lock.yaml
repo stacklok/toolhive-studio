@@ -552,7 +552,7 @@ importers:
         specifier: ^6.1.4
         version: 6.1.4
       tar:
-        specifier: ^8.1.4
+        specifier: ^8.1.5
         version: 8.1.5
       tsx:
         specifier: ^4.23.15
