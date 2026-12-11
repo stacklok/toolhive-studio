@@ -169,7 +169,7 @@ export function NetworkAccessTabContent<
                     label="Allowed hosts"
                     inputLabelPrefix="Host"
                     addButtonText="Add a host"
-                    tooltipContent={`Specify domain names. To include subdomains, use a leading period (".")`}
+                    tooltipContent={`Specify domain names or IP addresses. To include subdomains, use a leading period (".")`}
                     collapseWhenEmpty
                     form={form}
                     className="mt-6"
@@ -281,8 +281,9 @@ export function NetworkAccessTabContent<
                     Allow host machine access
                   </Label>
                   <p className="text-muted-foreground text-sm">
-                    Only if this server talks to an HTTP service on your
-                    computer, like a local dev server.
+                    Enable if this server needs to reach an HTTP service on your
+                    computer (like a local dev server) or other containers on
+                    Docker bridge networks.
                   </p>
                 </div>
               </div>

@@ -381,6 +381,57 @@ describe('DialogFormRemoteMcp', () => {
     })
   })
 
+  it('submits optional Resource URL under Auto-discovered auth', async () => {
+    const user = userEvent.setup({ delay: null })
+    const rec = recordRequests()
+
+    mockedPostApiV1BetaWorkloads.override(() => ({
+      name: 'port-forwarded-server',
+      port: 0,
+    }))
+
+    renderWithProviders(
+      <Wrapper>
+        <DialogFormRemoteMcp isOpen closeDialog={vi.fn()} groupName="default" />
+      </Wrapper>
+    )
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeVisible()
+    })
+
+    await user.type(
+      screen.getByRole('textbox', { name: /server name/i }),
+      'port-forwarded-server'
+    )
+    await user.type(
+      screen.getByRole('textbox', { name: /server url/i }),
+      'https://mcp.local.example:8443/mcp'
+    )
+    await user.type(
+      screen.getByLabelText(/resource url/i),
+      'https://mcp.example.com/mcp'
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Install server' }))
+
+    await waitFor(() => {
+      const workloadCall = rec.recordedRequests.find(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/workloads'
+      )
+      expect(workloadCall).toBeDefined()
+      expect(workloadCall?.payload).toEqual(
+        expect.objectContaining({
+          name: 'port-forwarded-server',
+          url: 'https://mcp.local.example:8443/mcp',
+          oauth_config: expect.objectContaining({
+            resource: 'https://mcp.example.com/mcp',
+          }),
+        })
+      )
+    })
+  })
+
   it('can cancel and close dialog', async () => {
     const user = userEvent.setup({ delay: null })
     const mockOnOpenChange = vi.fn()

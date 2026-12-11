@@ -274,6 +274,7 @@ describe('DialogFormRemoteRegistryMcp', () => {
               },
               issuer: '',
               oauth_params: undefined,
+              resource: '',
               scopes: '',
               skip_browser: false,
               token_url: 'https://api.example.com/token',

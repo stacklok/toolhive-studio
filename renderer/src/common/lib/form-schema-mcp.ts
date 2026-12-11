@@ -205,6 +205,38 @@ const createProxyConfigSchema = () => {
   })
 }
 
+const ALLOWED_HOST_DOMAIN_REGEX = /^\.?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/
+const IPV4_OCTET_REGEX = /^(0|[1-9]\d{0,2})$/
+
+export function isValidAllowedHost(host: string): boolean {
+  if (ALLOWED_HOST_DOMAIN_REGEX.test(host)) {
+    return true
+  }
+
+  // Exact IPv4 literal (e.g. 10.0.0.5, 192.168.1.10)
+  const ipv4Parts = host.split('.')
+  if (
+    ipv4Parts.length === 4 &&
+    ipv4Parts.every(
+      (part) => IPV4_OCTET_REGEX.test(part) && Number(part) <= 255
+    )
+  ) {
+    return true
+  }
+
+  // Exact IPv6 literal (e.g. fd00::1, 2001:db8::1)
+  if (host.includes(':') && !/[\s/?#@[\]]/.test(host)) {
+    try {
+      new URL(`http://[${host}]`)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  return false
+}
+
 export const addNetworkValidation = (ctx: z.RefinementCtx, data: unknown) => {
   const networkData = data as {
     networkAccess?: NetworkAccessMode
@@ -222,10 +254,7 @@ export const addNetworkValidation = (ctx: z.RefinementCtx, data: unknown) => {
 
   // Validate allowedHosts only when network isolation is enabled
   networkData.allowedHosts?.forEach((host, index) => {
-    if (
-      host.value.trim() !== '' &&
-      !/^\.?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}$/.test(host.value)
-    ) {
+    if (host.value.trim() !== '' && !isValidAllowedHost(host.value)) {
       ctx.addIssue({
         code: 'custom',
         message: 'Invalid host format',
@@ -409,6 +438,7 @@ const remoteMcpOauthConfigSchema = z.object({
     .optional(),
   issuer: z.string().optional(),
   oauth_params: z.record(z.string(), z.string()).optional(),
+  resource: z.string().optional(),
   scopes: z.string().optional(),
   skip_browser: z.boolean(),
   token_url: z.string().optional(),

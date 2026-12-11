@@ -146,8 +146,11 @@ function getOAuthConfig(
     ? (newlyCreatedSecrets?.[0]?.name ?? oauth_config.bearer_token?.name)
     : (newlyCreatedSecrets?.[0]?.name ?? clientSecretFallback)
 
+  const trimmedResource = oauth_config.resource?.trim()
+
   const oauthConfig = {
     ...oauth_config,
+    resource: trimmedResource || undefined,
     scopes: oauth_config.scopes
       ? oauth_config.scopes.split(',').map((s: string) => s.trim())
       : [],
@@ -309,6 +312,7 @@ export function convertCreateRequestToFormData(
         : undefined,
       issuer: createRequest.oauth_config?.issuer,
       oauth_params: createRequest.oauth_config?.oauth_params,
+      resource: createRequest.oauth_config?.resource,
       scopes: Array.isArray(createRequest.oauth_config?.scopes)
         ? createRequest.oauth_config.scopes.join(',')
         : createRequest.oauth_config?.scopes || '',

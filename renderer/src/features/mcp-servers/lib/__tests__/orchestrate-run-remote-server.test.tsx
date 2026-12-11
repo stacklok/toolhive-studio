@@ -133,6 +133,37 @@ describe('prepareCreateWorkloadData', () => {
     expect(result.oauth_config?.client_secret).toBeUndefined()
     expect(result).not.toHaveProperty('auth_type')
   })
+
+  it('preserves trimmed oauth_config.resource and omits blank values', () => {
+    const withResource: FormSchemaRemoteMcp = {
+      name: 'prm-server',
+      url: 'https://mcp.local.example:8443/mcp',
+      transport: 'streamable-http',
+      auth_type: 'auto_discovered',
+      oauth_config: {
+        resource: '  https://mcp.example.com/mcp  ',
+        use_pkce: true,
+        skip_browser: false,
+      },
+      secrets: [],
+      group: 'default',
+    }
+
+    const withBlankResource: FormSchemaRemoteMcp = {
+      ...withResource,
+      oauth_config: {
+        ...withResource.oauth_config,
+        resource: '   ',
+      },
+    }
+
+    expect(prepareCreateWorkloadData(withResource).oauth_config?.resource).toBe(
+      'https://mcp.example.com/mcp'
+    )
+    expect(
+      prepareCreateWorkloadData(withBlankResource).oauth_config?.resource
+    ).toBeUndefined()
+  })
 })
 
 describe('prepareUpdateRemoteWorkloadData', () => {
@@ -492,6 +523,7 @@ describe('convertCreateRequestToFormData', () => {
         callback_port: 8080,
         issuer: undefined,
         oauth_params: undefined,
+        resource: undefined,
       },
       header_forward: {
         add_plaintext_headers: [],
@@ -579,6 +611,22 @@ describe('convertCreateRequestToFormData', () => {
         isFromStore: false,
       },
     })
+  })
+
+  it('preserves oauth_config.resource when converting an existing server for edit', () => {
+    const createRequest: V1CreateRequest = {
+      name: 'prm-server',
+      url: 'https://mcp.local.example:8443/mcp',
+      transport: 'streamable-http',
+      oauth_config: {
+        resource: 'https://mcp.example.com/mcp',
+        callback_port: 8080,
+      },
+    }
+
+    const result = convertCreateRequestToFormData(createRequest)
+
+    expect(result.oauth_config.resource).toBe('https://mcp.example.com/mcp')
   })
 
   it('handles empty secrets list', () => {

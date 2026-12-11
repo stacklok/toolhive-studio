@@ -344,6 +344,7 @@ describe('NetworkAccessTabContent', () => {
       expect(
         screen.getByLabelText('Allow host machine access')
       ).not.toBeChecked()
+      expect(screen.getByText(/docker bridge networks/i)).toBeInTheDocument()
     })
 
     it('does not render the host access checkbox outside proxy mode', async () => {
