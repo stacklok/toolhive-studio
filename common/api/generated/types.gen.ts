@@ -627,11 +627,35 @@ export type AuthserverOAuth2UpstreamRunConfig = {
   identity_from_token?: AuthserverIdentityFromTokenRunConfig
   /**
    * InsecureAllowHTTP permits plain-HTTP authorization, token and userinfo
-   * endpoint URLs for this upstream. Only for in-cluster development
-   * environments (e.g. an OAuth2 provider served over HTTP in a kind cluster)
-   * where TLS is not available. Never set this in production.
+   * endpoint URLs, and a plain-HTTP issuer, for this upstream. Only for
+   * in-cluster development environments (e.g. an OAuth2 provider served over
+   * HTTP in a kind cluster) where TLS is not available. Never set this in
+   * production.
    */
   insecure_allow_http?: boolean
+  /**
+   * Issuer is the issuer identifier the upstream puts in the iss parameter
+   * of its authorization responses (RFC 9207). Optional. It must be exactly
+   * the value the upstream sends in iss, so no trailing slash unless the
+   * upstream sends one, and it must not have a query or fragment. There are
+   * two cases:
+   * - Set it only for an upstream that sends iss in every authorization
+   * response (GitHub, for one, does not): with two or more upstreams, a
+   * response without iss is then refused. With it, the upstream can
+   * share a callback route with other upstreams, because iss tells its
+   * responses apart (see RedirectURI).
+   * - An upstream that is a second client at the authorization server of
+   * an OIDC upstream (Google sign-in plus an OAuth 2.0 upstream for
+   * Google Drive) does not need it when both use the same token
+   * endpoint: its responses, which carry the OIDC upstream's issuer, are
+   * accepted because the code goes back to the server that issued it.
+   * With a different token endpoint, set it, or those responses are
+   * refused as the other upstream's.
+   *
+   * Upstreams with the same issuer are not told apart: a code is bound to
+   * the client it was issued to.
+   */
+  issuer?: string
   /**
    * OmitScopeOnRefresh stops the `scope` parameter from being sent on
    * refresh_token grant requests. Scopes are still sent on the authorization
@@ -643,8 +667,23 @@ export type AuthserverOAuth2UpstreamRunConfig = {
    * RedirectURI is the callback URL where the upstream IDP will redirect after authentication.
    * For a DCR upstream (dcr_config set) an empty value is resolved to
    * `{issuer}/oauth/callback`; a pre-provisioned client (client_id set) must
-   * specify it. Its hostname must match the browser-facing authorize URL
-   * (issuer, or authorization_endpoint_base_url when set): /oauth/callback is
+   * specify it. A path ending in `/oauth/callback/{segment}` points at that
+   * per-upstream callback route and any other path at `/oauth/callback`.
+   * With two or more upstreams, the route a response arrives on and its iss
+   * are how the callback tells which upstream answered. Give each upstream
+   * whose identity provider does not send iss (an OAuth 2.0 upstream without
+   * issuer, such as GitHub) its own route, `{base}/oauth/callback/{name}`:
+   * upstreams that share a route and send no iss cannot be told apart, and
+   * the server logs a warning at startup naming each such upstream and the
+   * URI to register. A later release will refuse those layouts and default
+   * every upstream after the first to its own route. Separate routes assume
+   * each identity provider accepts only the exact redirect URI registered
+   * with it: one that also accepts URIs that start with it, or paths below
+   * it (as GitHub does), can be made to answer on another upstream's route,
+   * which the callback can refuse only when that route's upstream promises
+   * iss. With two or more upstreams, validation rejects a per-upstream route
+   * followed by a slash, which is not served. Its hostname must match the browser-facing authorize URL
+   * (issuer, or authorization_endpoint_base_url when set): the callback is
    * bound to the browser that started the login by a host-only cookie, so a
    * different host rejects every browser login (Config.Validate warns).
    */
@@ -745,8 +784,23 @@ export type AuthserverOidcUpstreamRunConfig = {
    * RedirectURI is the callback URL where the upstream IDP will redirect after authentication.
    * For a DCR upstream (dcr_config set) an empty value is resolved to
    * `{issuer}/oauth/callback`; a pre-provisioned client (client_id set) must
-   * specify it. Its hostname must match the browser-facing authorize URL
-   * (issuer, or authorization_endpoint_base_url when set): /oauth/callback is
+   * specify it. A path ending in `/oauth/callback/{segment}` points at that
+   * per-upstream callback route and any other path at `/oauth/callback`.
+   * With two or more upstreams, the route a response arrives on and its iss
+   * are how the callback tells which upstream answered. Give each upstream
+   * whose identity provider does not send iss (an OAuth 2.0 upstream without
+   * issuer, such as GitHub) its own route, `{base}/oauth/callback/{name}`:
+   * upstreams that share a route and send no iss cannot be told apart, and
+   * the server logs a warning at startup naming each such upstream and the
+   * URI to register. A later release will refuse those layouts and default
+   * every upstream after the first to its own route. Separate routes assume
+   * each identity provider accepts only the exact redirect URI registered
+   * with it: one that also accepts URIs that start with it, or paths below
+   * it (as GitHub does), can be made to answer on another upstream's route,
+   * which the callback can refuse only when that route's upstream promises
+   * iss. With two or more upstreams, validation rejects a per-upstream route
+   * followed by a slash, which is not served. Its hostname must match the browser-facing authorize URL
+   * (issuer, or authorization_endpoint_base_url when set): the callback is
    * bound to the browser that started the login by a host-only cookie, so a
    * different host rejects every browser login (Config.Validate warns).
    */
@@ -1199,18 +1253,28 @@ export type AuthserverTokenLifespanRunConfig = {
 export type AuthserverTokenResponseMappingRunConfig = {
   /**
    * AccessTokenPath is the dot-notation path to the access token (required).
+   * Sign-in fails when the authorization code response has nothing at this path;
+   * a refresh response without it is read from its top-level access_token and
+   * refresh_token.
    */
   access_token_path?: string
   /**
-   * ExpiresInPath is the dot-notation path to the expires_in value. Defaults to "expires_in".
+   * ExpiresInPath is the dot-notation path to the expires_in value. Defaults to
+   * "expires_in" next to the access token. When nothing is at the path, the
+   * top-level expires_in is used.
    */
   expires_in_path?: string
   /**
-   * RefreshTokenPath is the dot-notation path to the refresh token. Defaults to "refresh_token".
+   * RefreshTokenPath is the dot-notation path to the refresh token. Defaults to
+   * "refresh_token" next to the access token. When the access token is found
+   * at its path, a refresh token missing at this path is left unset rather
+   * than taken from the top level of the response.
    */
   refresh_token_path?: string
   /**
-   * ScopePath is the dot-notation path to the scope. Defaults to "scope".
+   * ScopePath is the dot-notation path to the scope. Defaults to "scope" next
+   * to the access token (for "authed_user.access_token", "authed_user.scope").
+   * When nothing is at the path, the top-level scope is used.
    */
   scope_path?: string
 }
@@ -1486,6 +1550,12 @@ export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerSu
   {
     allowed_resources?: Array<string>
     claim?: TokenexchangeJwtBearerClaimMatch
+    /**
+     * Scopes are the scopes this binding may grant for each of its
+     * AllowedResources. Only a policy whose accepted_assertion_types is
+     * exactly [wag] may set it. Every value must be in scopes_supported.
+     */
+    scopes?: Array<string>
     subject?: string
   }
 
@@ -1967,6 +2037,9 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Gateways are snapshotted at deployment; redeploy to include bridges created later.
    * Gateway access is port-independent: it ignores the permission profile's
    * allowed ports, so once enabled the gateway is reachable on any port.
+   * It also lets a profile that allows any host, and hosts matched by a
+   * wildcard allow_host entry, reach other containers on the runtime's bridge
+   * networks; loopback, link-local and cloud metadata addresses stay refused.
    */
   allow_docker_gateway?: boolean
   /**
@@ -2258,7 +2331,13 @@ export type GithubComStacklokToolhivePkgRunnerSessionRedisConfig = {
    */
   db?: number
   /**
-   * KeyPrefix is an optional prefix applied to all Redis keys used by ToolHive.
+   * KeyPrefix is the Redis key prefix of this workload's MCP session records,
+   * used as-is. Workloads that set the same prefix share sessions. When empty,
+   * the proxy runner uses "thv:proxy:session:{workload:<namespace>:<name>}:",
+   * where namespace is the pod's namespace in Kubernetes and empty elsewhere,
+   * and fails to start if the name is empty or contains ':', '{' or '}', or,
+   * in Kubernetes, the pod namespace cannot be read. The operator always sets
+   * a prefix scoped to the MCPServer or MCPRemoteProxy.
    */
   key_prefix?: string
   tls?: RedisconfigTlsConfig
@@ -3221,6 +3300,8 @@ export type PkgApiV1CreateRequest = {
    * blocked by default in the egress proxy even when network isolation is on.
    * Only applicable to Docker deployments with network isolation enabled.
    * Gateways are snapshotted at deployment; redeploy to include bridges created later.
+   * Also lets a profile that allows any host, and hosts matched by a wildcard
+   * allow_host entry, reach other containers on the runtime's bridge networks.
    */
   allow_docker_gateway?: boolean
   /**
@@ -3549,7 +3630,8 @@ export type PkgApiV1InstallSkillRequest = {
    */
   clients?: Array<string>
   /**
-   * Force allows overwriting unmanaged skill directories
+   * Force allows overwriting unmanaged skill directories and replacing a
+   * skill installed from a different source
    */
   force?: boolean
   /**
@@ -4069,6 +4151,8 @@ export type PkgApiV1UpdateRequest = {
    * blocked by default in the egress proxy even when network isolation is on.
    * Only applicable to Docker deployments with network isolation enabled.
    * Gateways are snapshotted at deployment; redeploy to include bridges created later.
+   * Also lets a profile that allows any host, and hosts matched by a wildcard
+   * allow_host entry, reach other containers on the runtime's bridge networks.
    */
   allow_docker_gateway?: boolean
   /**
@@ -5507,6 +5591,12 @@ export type TokenexchangeJwtBearerGrantPolicy = {
 export type TokenexchangeJwtBearerSubjectBinding = {
   allowed_resources?: Array<string>
   claim?: TokenexchangeJwtBearerClaimMatch
+  /**
+   * Scopes are the scopes this binding may grant for each of its
+   * AllowedResources. Only a policy whose accepted_assertion_types is
+   * exactly [wag] may set it. Every value must be in scopes_supported.
+   */
+  scopes?: Array<string>
   subject?: string
 }
 
@@ -7360,9 +7450,13 @@ export type PostApiV1BetaSkillsErrors = {
    */
   404: string
   /**
-   * Conflict
+   * Conflict (unmanaged directory, or skill installed from a different source)
    */
   409: string
+  /**
+   * Unprocessable Entity (invalid skill name or content)
+   */
+  422: string
   /**
    * Too Many Requests (registry rate limit)
    */
