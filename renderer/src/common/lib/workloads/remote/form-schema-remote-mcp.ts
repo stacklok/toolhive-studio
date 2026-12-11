@@ -54,7 +54,13 @@ const validateSecretField = (
 ): boolean =>
   Boolean(value && value.value.secret && value.value.secret.trim() !== '')
 
+const RESOURCE_URI_SCHEME_REGEX = /^[a-zA-Z][a-zA-Z\d+.-]*:\/\//
+
 const validateResourceUri = (value: string): string | null => {
+  if (!RESOURCE_URI_SCHEME_REGEX.test(value)) {
+    return 'Resource URL must include a scheme and host (e.g. https://mcp.example.com/mcp)'
+  }
+
   let parsed: URL
   try {
     parsed = new URL(value)
@@ -62,7 +68,7 @@ const validateResourceUri = (value: string): string | null => {
     return 'Resource URL must be a valid URL with a scheme and host (e.g. https://mcp.example.com/mcp)'
   }
 
-  if (!parsed.protocol || !parsed.host) {
+  if (!parsed.host) {
     return 'Resource URL must include a scheme and host (e.g. https://mcp.example.com/mcp)'
   }
 

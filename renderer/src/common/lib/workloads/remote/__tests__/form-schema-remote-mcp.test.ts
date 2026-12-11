@@ -117,21 +117,27 @@ describe('getFormSchemaRemoteMcp', () => {
       expect(result.success, `${result.error}`).toBe(true)
     })
 
-    it('fails when resource is missing a scheme', () => {
-      const input = {
-        ...baseValidInput,
-        oauth_config: {
-          ...baseValidInput.oauth_config,
-          resource: 'mcp.example.com/mcp',
-        },
-      }
+    it('fails when resource is missing a scheme or authority slashes', () => {
+      for (const badResource of [
+        'mcp.example.com/mcp',
+        'https:/mcp.example.com/mcp',
+        'http:example.com',
+      ]) {
+        const input = {
+          ...baseValidInput,
+          oauth_config: {
+            ...baseValidInput.oauth_config,
+            resource: badResource,
+          },
+        }
 
-      const result = getFormSchemaRemoteMcp([]).safeParse(input)
-      expect(result.success).toBe(false)
-      const resourceError = result.error?.issues.find(
-        (issue) => issue.path.join('.') === 'oauth_config.resource'
-      )
-      expect(resourceError?.message).toMatch(/scheme and host/i)
+        const result = getFormSchemaRemoteMcp([]).safeParse(input)
+        expect(result.success).toBe(false)
+        const resourceError = result.error?.issues.find(
+          (issue) => issue.path.join('.') === 'oauth_config.resource'
+        )
+        expect(resourceError?.message).toMatch(/scheme and host/i)
+      }
     })
 
     it('fails when resource has no host', () => {
