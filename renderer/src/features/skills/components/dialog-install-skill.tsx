@@ -69,16 +69,43 @@ const formSchema = z
 
 type FormSchema = z.infer<typeof formSchema>
 
+type ForceOverwriteConflict =
+  { kind: 'unmanaged' } | { kind: 'source-conflict'; existingSource?: string }
+
 type ForceOverwriteTarget = {
   name: string
   scope: FormSchema['scope']
   project_root: string
+  conflict: ForceOverwriteConflict
 }
 
 const UNMANAGED_SKILL_CONFLICT_MESSAGE = `A skill with this name already exists on your computer and is not managed by ${THV_DISPLAY_NAME}. Installing will replace the existing files. This cannot be undone.`
 
-function isUnmanagedSkillConflict(message: string): boolean {
-  return /exists but is not managed[\s\S]*use force/i.test(message)
+function getSourceConflictMessage(existingSource?: string): string {
+  if (existingSource) {
+    return `This skill is already installed from "${existingSource}". Installing will replace the existing files and switch its source. This cannot be undone.`
+  }
+  return 'This skill is already installed from a different source. Installing will replace the existing files and switch its source. This cannot be undone.'
+}
+
+function getForceOverwriteConflict(
+  message: string
+): ForceOverwriteConflict | null {
+  if (/exists but is not managed[\s\S]*use force/i.test(message)) {
+    return { kind: 'unmanaged' }
+  }
+  const sourceConflictMatch = message.match(
+    /is already installed from (?:"([^"]+)"|([^;]+));\s*use force to replace/i
+  )
+  if (sourceConflictMatch) {
+    return {
+      kind: 'source-conflict',
+      existingSource: (
+        sourceConflictMatch[1] ?? sourceConflictMatch[2]
+      )?.trim(),
+    }
+  }
+  return null
 }
 
 function matchesForceOverwriteTarget(
@@ -212,11 +239,13 @@ export function DialogInstallSkill({
       onOpenChange(false)
     } catch (err) {
       const message = getInstallErrorMessage(err)
-      if (isUnmanagedSkillConflict(message)) {
+      const conflict = getForceOverwriteConflict(message)
+      if (conflict) {
         setForceOverwriteTarget({
           name: values.name,
           scope: values.scope,
           project_root: values.project_root ?? '',
+          conflict,
         })
         return
       }
@@ -234,12 +263,20 @@ export function DialogInstallSkill({
             Install a skill by providing its name or OCI reference.
           </DialogDescription>
         </DialogHeader>
-        {needsForceOverwrite ? (
+        {needsForceOverwrite && forceOverwriteTarget ? (
           <Alert variant="destructive">
             <TriangleAlertIcon className="size-4" />
-            <AlertTitle>Skill already exists</AlertTitle>
+            <AlertTitle>
+              {forceOverwriteTarget.conflict.kind === 'source-conflict'
+                ? 'Skill installed from a different source'
+                : 'Skill already exists'}
+            </AlertTitle>
             <AlertDescription>
-              {UNMANAGED_SKILL_CONFLICT_MESSAGE}
+              {forceOverwriteTarget.conflict.kind === 'source-conflict'
+                ? getSourceConflictMessage(
+                    forceOverwriteTarget.conflict.existingSource
+                  )
+                : UNMANAGED_SKILL_CONFLICT_MESSAGE}
             </AlertDescription>
           </Alert>
         ) : (

@@ -642,3 +642,122 @@ describe('Bug #2599', () => {
     })
   })
 })
+
+describe('Skill source conflict handling', () => {
+  const differentSourceConflictMessage =
+    'skill "my-skill" is already installed from "git://github.com/test/my-skill"; use force to replace it with "git://github.com/other/my-skill"'
+
+  it('offers overwrite and retries with force when replacing a skill from a different source', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    const onOpenChange = vi.fn()
+
+    mockedPostApiV1BetaSkills.overrideHandler(async (_data, { request }) => {
+      const body = (await request.clone().json()) as { force?: boolean }
+      if (body.force) {
+        return HttpResponse.json({
+          skill: {
+            reference: 'git://github.com/other/my-skill',
+            status: 'installed',
+            scope: 'user',
+            metadata: { name: 'my-skill' },
+          },
+        })
+      }
+      return HttpResponse.json(
+        { error: differentSourceConflictMessage },
+        { status: 409 }
+      )
+    })
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={onOpenChange} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/other/my-skill'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /overwrite and install/i })
+      ).toBeInTheDocument()
+    })
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(/skill installed from a different source/i)
+    expect(alert).toHaveTextContent('git://github.com/test/my-skill')
+    expect(alert).toHaveTextContent(/switch its source/i)
+
+    await user.click(
+      screen.getByRole('button', { name: /overwrite and install/i })
+    )
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    const posts = rec.recordedRequests.filter(
+      (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills'
+    )
+    expect(posts).toHaveLength(2)
+    expect(posts[0]?.payload).not.toHaveProperty('force')
+    expect(posts[1]?.payload).toMatchObject({
+      name: 'git://github.com/other/my-skill',
+      scope: 'user',
+      force: true,
+    })
+  })
+
+  it('does not offer parent force overwrite for dependency source conflicts', async () => {
+    const user = userEvent.setup()
+    const depConflictMessage =
+      'dependency "shared-dep" of "parent-b" is already installed from "git://github.com/test/shared-dep"; to replace it, install "git://github.com/other/shared-dep" on its own with force, then retry'
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json({ error: depConflictMessage }, { status: 409 })
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/test/parent-b'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(depConflictMessage)
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('displays 422 git skill name mismatch errors without offering force overwrite', async () => {
+    const user = userEvent.setup()
+    const nameMismatchMessage =
+      'skill name "my-skill" in SKILL.md does not match git reference name "my-skill-cli"'
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json({ error: nameMismatchMessage }, { status: 422 })
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/test/my-skill-cli'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(nameMismatchMessage)
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+})
