@@ -213,7 +213,10 @@ export function isValidAllowedHost(host: string): boolean {
     return true
   }
 
-  // Exact IPv4 literal (e.g. 10.0.0.5, 192.168.1.10)
+  // Exact IPv4 literal (e.g. 10.0.0.5, 192.168.1.10); reject 0.0.0.0
+  if (host === '0.0.0.0') {
+    return false
+  }
   const ipv4Parts = host.split('.')
   if (
     ipv4Parts.length === 4 &&
@@ -222,16 +225,6 @@ export function isValidAllowedHost(host: string): boolean {
     )
   ) {
     return true
-  }
-
-  // Exact IPv6 literal (e.g. fd00::1, 2001:db8::1)
-  if (host.includes(':') && !/[\s/?#@[\]]/.test(host)) {
-    try {
-      new URL(`http://[${host}]`)
-      return true
-    } catch {
-      return false
-    }
   }
 
   return false

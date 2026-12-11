@@ -54,6 +54,25 @@ const validateSecretField = (
 ): boolean =>
   Boolean(value && value.value.secret && value.value.secret.trim() !== '')
 
+const validateResourceUri = (value: string): string | null => {
+  let parsed: URL
+  try {
+    parsed = new URL(value)
+  } catch {
+    return 'Resource URL must be a valid URL with a scheme and host (e.g. https://mcp.example.com/mcp)'
+  }
+
+  if (!parsed.protocol || !parsed.host) {
+    return 'Resource URL must include a scheme and host (e.g. https://mcp.example.com/mcp)'
+  }
+
+  if (value.includes('#')) {
+    return 'Resource URL must not contain a fragment (#)'
+  }
+
+  return null
+}
+
 export const getFormSchemaRemoteMcp = (
   workloads: CoreWorkload[],
   editingServerName?: string
@@ -74,6 +93,19 @@ export const getFormSchemaRemoteMcp = (
             code: 'custom',
             message: 'Port must be between 1024 and 65535',
             path: ['oauth_config', 'callback_port'],
+          })
+        }
+      }
+
+      // Validate resource URI when provided for non-bearer auth modes
+      const trimmedResource = oauth_config?.resource?.trim()
+      if (auth_type !== REMOTE_MCP_AUTH_TYPES.BearerToken && trimmedResource) {
+        const resourceError = validateResourceUri(trimmedResource)
+        if (resourceError) {
+          ctx.addIssue({
+            code: 'custom',
+            message: resourceError,
+            path: ['oauth_config', 'resource'],
           })
         }
       }

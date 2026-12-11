@@ -164,6 +164,36 @@ describe('prepareCreateWorkloadData', () => {
       prepareCreateWorkloadData(withBlankResource).oauth_config?.resource
     ).toBeUndefined()
   })
+
+  it('omits stale oauth_config.resource when auth_type is bearer_token', () => {
+    const data: FormSchemaRemoteMcp = {
+      name: 'bearer-server',
+      url: 'https://api.example.com/mcp',
+      transport: 'streamable-http',
+      auth_type: 'bearer_token',
+      oauth_config: {
+        bearer_token: {
+          name: 'BEARER_TOKEN_BEARER_SERVER',
+          value: {
+            secret: 'my-bearer-token-value',
+            isFromStore: true,
+          },
+        },
+        resource: 'https://stale.example.com/mcp',
+        use_pkce: false,
+        skip_browser: false,
+      },
+      secrets: [],
+      group: 'default',
+    }
+
+    expect(
+      prepareCreateWorkloadData(data).oauth_config?.resource
+    ).toBeUndefined()
+    expect(
+      prepareUpdateRemoteWorkloadData(data).oauth_config?.resource
+    ).toBeUndefined()
+  })
 })
 
 describe('prepareUpdateRemoteWorkloadData', () => {

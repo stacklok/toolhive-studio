@@ -94,15 +94,15 @@ function getForceOverwriteConflict(
   if (/exists but is not managed[\s\S]*use force/i.test(message)) {
     return { kind: 'unmanaged' }
   }
-  const sourceConflictMatch = message.match(
-    /is already installed from (?:"([^"]+)"|([^;]+));\s*use force to replace/i
-  )
-  if (sourceConflictMatch) {
+  if (
+    /is already installed from [\s\S]+;\s*use force to replace/i.test(message)
+  ) {
+    const quotedMatch = message.match(
+      /is already installed from "([^"\\]+)";\s*use force to replace/i
+    )
     return {
       kind: 'source-conflict',
-      existingSource: (
-        sourceConflictMatch[1] ?? sourceConflictMatch[2]
-      )?.trim(),
+      existingSource: quotedMatch?.[1]?.trim(),
     }
   }
   return null

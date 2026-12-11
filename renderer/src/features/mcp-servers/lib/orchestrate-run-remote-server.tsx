@@ -150,7 +150,7 @@ function getOAuthConfig(
 
   const oauthConfig = {
     ...oauth_config,
-    resource: trimmedResource || undefined,
+    resource: !isBearerAuth && trimmedResource ? trimmedResource : undefined,
     scopes: oauth_config.scopes
       ? oauth_config.scopes.split(',').map((s: string) => s.trim())
       : [],
