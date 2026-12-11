@@ -43,7 +43,10 @@ import {
 } from '@/common/components/ui/select'
 import { TooltipInfoIcon } from '@/common/components/ui/tooltip-info-icon'
 import { ChevronDown, FolderOpenIcon, TriangleAlertIcon } from 'lucide-react'
-import { useMutationInstallSkill } from '../hooks/use-mutation-install-skill'
+import {
+  InstallSkillError,
+  useMutationInstallSkill,
+} from '../hooks/use-mutation-install-skill'
 import { parseSkillReference } from '../lib/skill-reference'
 import { trackEvent } from '@/common/lib/analytics'
 import { THV_DISPLAY_NAME } from '@common/app-info'
@@ -76,6 +79,8 @@ type ForceOverwriteTarget = {
   name: string
   scope: FormSchema['scope']
   project_root: string
+  version: string
+  clients: string[]
   conflict: ForceOverwriteConflict
 }
 
@@ -88,9 +93,23 @@ function getSourceConflictMessage(existingSource?: string): string {
   return 'This skill is already installed from a different source. Installing will replace the existing files and switch its source. This cannot be undone.'
 }
 
+function isDependencyInstallError(message: string): boolean {
+  return (
+    /\binstalling dependency\b/i.test(message) ||
+    /\bdependency\s+"[^"]+"\s+of\b/i.test(message)
+  )
+}
+
 function getForceOverwriteConflict(
+  err: unknown,
   message: string
 ): ForceOverwriteConflict | null {
+  if (!(err instanceof InstallSkillError) || err.status !== 409) {
+    return null
+  }
+  if (isDependencyInstallError(message)) {
+    return null
+  }
   if (/exists but is not managed[\s\S]*use force/i.test(message)) {
     return { kind: 'unmanaged' }
   }
@@ -108,15 +127,26 @@ function getForceOverwriteConflict(
   return null
 }
 
+function normalizeClients(clients: string[] | undefined): string[] {
+  return [...(clients ?? [])].sort()
+}
+
 function matchesForceOverwriteTarget(
   target: ForceOverwriteTarget | null,
-  values: Pick<FormSchema, 'name' | 'scope' | 'project_root'>
+  values: Pick<
+    FormSchema,
+    'name' | 'scope' | 'project_root' | 'version' | 'clients'
+  >
 ): boolean {
   if (!target) return false
+  const normalizedClients = normalizeClients(values.clients)
   return (
     target.name === values.name &&
     target.scope === values.scope &&
-    target.project_root === (values.project_root ?? '')
+    target.project_root === (values.project_root ?? '') &&
+    target.version === (values.version ?? '') &&
+    target.clients.length === normalizedClients.length &&
+    target.clients.every((client, idx) => client === normalizedClients[idx])
   )
 }
 
@@ -182,12 +212,16 @@ export function DialogInstallSkill({
   const name = useWatch({ control: form.control, name: 'name' })
   const scope = useWatch({ control: form.control, name: 'scope' })
   const projectRoot = useWatch({ control: form.control, name: 'project_root' })
+  const version = useWatch({ control: form.control, name: 'version' })
+  const clients = useWatch({ control: form.control, name: 'clients' })
   const needsForceOverwrite = matchesForceOverwriteTarget(
     forceOverwriteTarget,
     {
       name,
       scope,
       project_root: projectRoot,
+      version,
+      clients,
     }
   )
   // Subscribe to dirtyFields so the blur splitter below can reliably
@@ -239,12 +273,14 @@ export function DialogInstallSkill({
       onOpenChange(false)
     } catch (err) {
       const message = getInstallErrorMessage(err)
-      const conflict = getForceOverwriteConflict(message)
+      const conflict = getForceOverwriteConflict(err, message)
       if (conflict) {
         setForceOverwriteTarget({
           name: values.name,
           scope: values.scope,
           project_root: values.project_root ?? '',
+          version: values.version ?? '',
+          clients: normalizeClients(values.clients),
           conflict,
         })
         return

@@ -470,6 +470,7 @@ describe('DialogFormRemoteMcp', () => {
         token_url: '',
         client_id: '',
         issuer: '',
+        resource: 'https://mcp.example.com/mcp',
         scopes: [],
         skip_browser: false,
         use_pkce: true,
@@ -523,6 +524,9 @@ describe('DialogFormRemoteMcp', () => {
           name: 'existing-server',
           url: 'https://new-api.example.com',
           transport: 'streamable-http',
+          oauth_config: expect.objectContaining({
+            resource: 'https://mcp.example.com/mcp',
+          }),
         })
       )
     })

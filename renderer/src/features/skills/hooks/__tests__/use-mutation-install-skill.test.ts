@@ -3,7 +3,11 @@ import { expect, it, vi, describe, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { toast } from 'sonner'
-import { useMutationInstallSkill } from '../use-mutation-install-skill'
+import {
+  InstallSkillError,
+  useMutationInstallSkill,
+} from '../use-mutation-install-skill'
+import { HttpResponse } from 'msw'
 import { recordRequests } from '@/common/mocks/node'
 import { mockedPostApiV1BetaSkills } from '@/common/mocks/fixtures/skills/post'
 import { trackEvent } from '@/common/lib/analytics'
@@ -190,5 +194,34 @@ describe('useMutationInstallSkill', () => {
       skill_name: 'skill-one',
       scope: 'project',
     })
+  })
+
+  it('rejects with InstallSkillError preserving HTTP status and message', async () => {
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json(
+        { error: 'skill already installed from another source' },
+        { status: 409 }
+      )
+    )
+
+    const { Wrapper } = createQueryClientWrapper()
+    const { result } = renderHook(() => useMutationInstallSkill(), {
+      wrapper: Wrapper,
+    })
+
+    let caughtError: unknown
+    try {
+      await result.current.mutateAsync({
+        body: { name: 'skill-one', scope: 'user' },
+      })
+    } catch (err) {
+      caughtError = err
+    }
+
+    expect(caughtError).toBeInstanceOf(InstallSkillError)
+    expect((caughtError as InstallSkillError).status).toBe(409)
+    expect((caughtError as InstallSkillError).message).toBe(
+      'skill already installed from another source'
+    )
   })
 })
