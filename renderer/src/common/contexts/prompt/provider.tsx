@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { PromptContext, type ReactHookFormPromptConfig } from '.'
 import { FormDialog } from './form-prompt-dialog'
 
 export function PromptProvider({ children }: { children: ReactNode }) {
+  const promptIdRef = useRef(0)
   const [activePrompt, setActivePrompt] = useState<{
+    id: number
     config: ReactHookFormPromptConfig<Record<string, unknown>>
     resolve: (value: unknown) => void
   } | null>(null)
@@ -14,7 +16,9 @@ export function PromptProvider({ children }: { children: ReactNode }) {
     config: ReactHookFormPromptConfig<TValues>
   ) => {
     return new Promise<TValues | null>((resolve) => {
+      promptIdRef.current += 1
       setActivePrompt({
+        id: promptIdRef.current,
         config: config as ReactHookFormPromptConfig<Record<string, unknown>>,
         resolve: (value: unknown) => {
           resolve(value as TValues)
@@ -54,6 +58,7 @@ export function PromptProvider({ children }: { children: ReactNode }) {
 
       {activePrompt && (
         <FormDialog
+          key={activePrompt.id}
           isOpen={isOpen}
           config={activePrompt.config}
           onSubmit={handleSubmit as (v: Record<string, unknown>) => void}
