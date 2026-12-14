@@ -26,8 +26,21 @@ export function ManageClientsButton({
   className,
 }: ManageClientsButtonProps) {
   const promptForm = usePrompt()
-  const [loadingGroup, setLoadingGroup] = useState<string | null>(null)
-  const isLoadingSnapshot = loadingGroup === groupName
+  const [loadingRequest, setLoadingRequest] = useState<{
+    groupName: string
+    requestId: number
+  } | null>(null)
+  const [prevGroupName, setPrevGroupName] = useState(groupName)
+
+  if (prevGroupName !== groupName) {
+    setPrevGroupName(groupName)
+    if (loadingRequest !== null) {
+      setLoadingRequest(null)
+    }
+  }
+
+  const isLoadingSnapshot =
+    loadingRequest !== null && loadingRequest.groupName === groupName
   const requestIdRef = useRef(0)
   const activeGroupRef = useRef<string | null>(groupName)
 
@@ -58,17 +71,20 @@ export function ManageClientsButton({
 
   const handleManageClients = async () => {
     const requestId = ++requestIdRef.current
-    setLoadingGroup(groupName)
+    setLoadingRequest({ groupName, requestId })
 
     let snapshot: Awaited<ReturnType<typeof loadClientsSnapshot>>
     try {
       snapshot = await loadClientsSnapshot()
     } catch {
       if (requestIdRef.current === requestId) {
-        setLoadingGroup(null)
         toast.error('Failed to load clients')
       }
       return
+    } finally {
+      setLoadingRequest((current) =>
+        current?.requestId === requestId ? null : current
+      )
     }
 
     if (
@@ -77,7 +93,6 @@ export function ManageClientsButton({
     ) {
       return
     }
-    setLoadingGroup(null)
 
     const { installedClients, defaultValues } = snapshot
 

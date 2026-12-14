@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { Suspense } from 'react'
 import userEvent from '@testing-library/user-event'
+import { HttpResponse } from 'msw'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ManageClientsButton } from '../manage-clients-button'
 import { recordRequests } from '@/common/mocks/node'
@@ -374,5 +375,81 @@ describe('ManageClientsButton – BDD flows', () => {
       )
     ).toEqual([])
     // no-op
+  })
+
+  it('re-enables button when returning to a group after switching away mid-discovery', async () => {
+    mockedGetApiV1BetaGroups.override((data) => ({
+      ...data,
+      groups: [
+        { name: 'group-a', registered_clients: [] },
+        { name: 'group-b', registered_clients: [] },
+      ],
+    }))
+
+    let resolveDiscovery: (() => void) | undefined
+    let callCount = 0
+    mockedGetApiV1BetaDiscoveryClients.overrideHandler(async () => {
+      callCount += 1
+      if (callCount === 1) {
+        await new Promise<void>((resolve) => {
+          resolveDiscovery = resolve
+        })
+      }
+      return HttpResponse.json({
+        clients: [{ client_type: 'vscode', installed: true }],
+      })
+    })
+
+    const user = userEvent.setup()
+    const { rerender } = renderWithProviders({ groupName: 'group-a' })
+
+    const button = await screen.findByRole('button', {
+      name: /manage clients/i,
+    })
+    await user.click(button)
+    expect(button).toBeDisabled()
+
+    // Switch to group-b before discovery completes
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PromptProvider>
+          <Suspense fallback={null}>
+            <ManageClientsButton groupName="group-b" />
+          </Suspense>
+        </PromptProvider>
+      </QueryClientProvider>
+    )
+    expect(
+      screen.getByRole('button', { name: /manage clients/i })
+    ).toBeEnabled()
+
+    // Let group-a's discarded discovery finish while on group-b
+    resolveDiscovery?.()
+    await new Promise((r) => setTimeout(r, 10))
+    expect(
+      screen.queryByRole('heading', { name: /manage clients/i })
+    ).not.toBeInTheDocument()
+
+    // Return to group-a — button must be enabled and clickable again
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <PromptProvider>
+          <Suspense fallback={null}>
+            <ManageClientsButton groupName="group-a" />
+          </Suspense>
+        </PromptProvider>
+      </QueryClientProvider>
+    )
+    const buttonAgain = screen.getByRole('button', {
+      name: /manage clients/i,
+    })
+    expect(buttonAgain).toBeEnabled()
+    await user.click(buttonAgain)
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /manage clients/i })
+      ).toBeVisible()
+    })
   })
 })
