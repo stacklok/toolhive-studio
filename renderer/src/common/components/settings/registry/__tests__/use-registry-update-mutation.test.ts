@@ -14,6 +14,7 @@ import {
 import type { RegistryFormData } from '../schema'
 import {
   getApiV1BetaRegistryQueryKey,
+  getApiV1BetaRegistryByNameQueryKey,
   getApiV1BetaRegistryByNameServersQueryKey,
 } from '@common/api/generated/@tanstack/react-query.gen'
 import { recordRequests } from '@/common/mocks/node'
@@ -224,6 +225,12 @@ describe('useRegistryUpdateMutation', () => {
           type: REGISTRY_FORM_TYPE.URL,
           source: 'https://example.com/registry.json',
         } as RegistryFormData)
+      })
+
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryByNameQueryKey({
+          path: { name: 'default' },
+        }),
       })
 
       expect(removeSpy).toHaveBeenCalledWith({

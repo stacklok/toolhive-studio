@@ -10,7 +10,7 @@ const ACTIONABLE_STATUSES = [
   'symlink-tampered',
 ]
 
-const CLI_VALIDATION_RESULT_KEY = ['cli-validation-result']
+export const CLI_VALIDATION_RESULT_KEY = ['cli-validation-result']
 
 /**
  * Verifies that the bundled ToolHive CLI binary is correctly symlinked and
@@ -20,6 +20,8 @@ const CLI_VALIDATION_RESULT_KEY = ['cli-validation-result']
  * Skipped when the user is already on /cli-issue or /shutdown to avoid
  * redirect loops. Shares the `['cli-validation-result']` query entry with
  * Settings > CLI so re-running validation in Settings invalidates this guard.
+ * Only non-actionable results are cached so repairing or re-checking on
+ * /cli-issue never loops back on a stale failure.
  */
 export async function validateCliAlignment(
   pathname: string,
@@ -45,6 +47,12 @@ export async function validateCliAlignment(
   }
 
   if (ACTIONABLE_STATUSES.includes(validationResult.status)) {
+    // Do not cache actionable failures so repairing or re-checking on
+    // /cli-issue always sees fresh status when navigating back to /.
+    queryClient?.removeQueries({
+      queryKey: CLI_VALIDATION_RESULT_KEY,
+      exact: true,
+    })
     log.info(
       `[beforeLoad] CLI validation issue: ${validationResult.status}, redirecting to /cli-issue`
     )

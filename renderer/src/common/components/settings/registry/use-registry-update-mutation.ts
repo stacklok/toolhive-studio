@@ -7,6 +7,7 @@ import type {
 } from '@common/api/generated/types.gen'
 import {
   getApiV1BetaRegistryQueryKey,
+  getApiV1BetaRegistryByNameQueryKey,
   getApiV1BetaRegistryByNameServersQueryKey,
 } from '@common/api/generated/@tanstack/react-query.gen'
 import {
@@ -140,6 +141,12 @@ export function useRegistryUpdateMutation() {
 
       queryClient.removeQueries({
         queryKey: REGISTRY_AUTH_CHECKED_KEY,
+      })
+
+      queryClient.removeQueries({
+        queryKey: getApiV1BetaRegistryByNameQueryKey({
+          path: REGISTRY_DEFAULT_PATH,
+        }),
       })
 
       queryClient.removeQueries({

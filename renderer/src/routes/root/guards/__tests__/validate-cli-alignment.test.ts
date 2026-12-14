@@ -101,4 +101,24 @@ describe('validateCliAlignment', () => {
     })
     expect(getValidationResult).toHaveBeenCalledTimes(2)
   })
+
+  it('does not cache actionable failures so navigation after repair or re-check succeeds', async () => {
+    const queryClient = new QueryClient()
+    const getValidationResult = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'symlink-broken' })
+      .mockResolvedValueOnce({ status: 'valid' })
+    window.electronAPI.cliAlignment = {
+      ...window.electronAPI.cliAlignment,
+      getValidationResult,
+    }
+
+    await expect(validateCliAlignment('/', queryClient)).rejects.toMatchObject({
+      options: { to: '/cli-issue' },
+    })
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    expect(getValidationResult).toHaveBeenCalledTimes(2)
+  })
 })
