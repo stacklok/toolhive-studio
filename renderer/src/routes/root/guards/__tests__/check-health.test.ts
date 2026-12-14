@@ -49,6 +49,16 @@ describe('checkHealth', () => {
     await expect(checkHealth(queryClient)).resolves.toBeUndefined()
   })
 
+  it('caches healthy responses across consecutive calls without re-fetching', async () => {
+    vi.mocked(getHealth).mockClear()
+    vi.mocked(getHealth).mockResolvedValue({ status: 'ok' } as never)
+
+    await checkHealth(queryClient)
+    await checkHealth(queryClient)
+
+    expect(getHealth).toHaveBeenCalledTimes(1)
+  })
+
   it('throws with structured health metadata when health check fails', async () => {
     const fetchError = new Error('fetch failed')
     vi.mocked(getHealth).mockRejectedValue(fetchError)

@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import log from 'electron-log/renderer'
 
+export const TOOLHIVE_RUNNING_QUERY_KEY = ['is-toolhive-running'] as const
+const TOOLHIVE_RUNNING_STALE_TIME_MS = 30_000
+
 /**
  * Polls the main process (with retries) to confirm that the ToolHive backend
  * process is running and accepting connections.
@@ -11,7 +14,7 @@ export async function ensureToolhiveRunning(
   queryClient: QueryClient
 ): Promise<void> {
   await queryClient.ensureQueryData({
-    queryKey: ['is-toolhive-running'],
+    queryKey: TOOLHIVE_RUNNING_QUERY_KEY,
     queryFn: async () => {
       const res = await window.electronAPI.isToolhiveRunning()
       if (!res) {
@@ -22,6 +25,6 @@ export async function ensureToolhiveRunning(
     },
     retry: 5,
     retryDelay: 500,
-    staleTime: 0,
+    staleTime: TOOLHIVE_RUNNING_STALE_TIME_MS,
   })
 }

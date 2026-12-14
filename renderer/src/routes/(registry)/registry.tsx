@@ -7,21 +7,24 @@ import { RegistryError } from '@/common/components/error/registry-error'
 import RegistryRouteComponent from './-registry.route'
 
 const DEFAULT_REGISTRY_NAME = 'default'
+const REGISTRY_LOADER_STALE_TIME_MS = 30_000
 
 export const Route = createFileRoute('/(registry)/registry')({
   loader: async ({ context: { queryClient } }) => {
-    const serversPromise = queryClient.fetchQuery(
-      getApiV1BetaRegistryByNameServersOptions({
+    const serversPromise = queryClient.ensureQueryData({
+      ...getApiV1BetaRegistryByNameServersOptions({
         path: { name: DEFAULT_REGISTRY_NAME },
         throwOnError: true,
-      })
-    )
-    const registryPromise = queryClient.fetchQuery(
-      getApiV1BetaRegistryByNameOptions({
+      }),
+      staleTime: REGISTRY_LOADER_STALE_TIME_MS,
+    })
+    const registryPromise = queryClient.ensureQueryData({
+      ...getApiV1BetaRegistryByNameOptions({
         path: { name: DEFAULT_REGISTRY_NAME },
         throwOnError: true,
-      })
-    )
+      }),
+      staleTime: REGISTRY_LOADER_STALE_TIME_MS,
+    })
     return Promise.all([serversPromise, registryPromise])
   },
   component: RegistryRouteComponent,

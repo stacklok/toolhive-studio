@@ -182,4 +182,17 @@ describe('handleRegistryAuthRedirect', () => {
 
     expect(queryClient.getQueryData(REGISTRY_PENDING_TOAST_KEY)).toBeUndefined()
   })
+
+  it('caches healthy registry check across subsequent navigations', async () => {
+    mockGetRegistry.mockClear()
+    window.electronAPI.getToolhiveStatus = vi
+      .fn()
+      .mockResolvedValue(healthyStatus)
+
+    await handleRegistryAuthRedirect(queryClient, '/')
+    await handleRegistryAuthRedirect(queryClient, '/skills')
+
+    expect(window.electronAPI.getToolhiveStatus).toHaveBeenCalledTimes(1)
+    expect(mockGetRegistry).toHaveBeenCalledTimes(1)
+  })
 })
