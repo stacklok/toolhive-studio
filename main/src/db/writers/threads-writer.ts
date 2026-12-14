@@ -457,7 +457,7 @@ export function writeThreadMetadata(
       const db = getDb()
       return db.transaction(() => {
         const setClauses: string[] = ['last_edit_timestamp = ?']
-        const params: unknown[] = [updates.lastEditTimestamp ?? Date.now()]
+        const params: unknown[] = [Date.now()]
 
         if (updates.title !== undefined) {
           setClauses.push('title = ?')
