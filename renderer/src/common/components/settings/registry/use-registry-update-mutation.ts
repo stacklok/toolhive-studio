@@ -111,6 +111,22 @@ function buildRegistryBody(
   return { api_url: source, allow_private_ip: true, ...(auth ? { auth } : {}) }
 }
 
+function clearRegistryCaches(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.removeQueries({
+    queryKey: REGISTRY_AUTH_CHECKED_KEY,
+  })
+  queryClient.removeQueries({
+    queryKey: getApiV1BetaRegistryByNameQueryKey({
+      path: REGISTRY_DEFAULT_PATH,
+    }),
+  })
+  queryClient.removeQueries({
+    queryKey: getApiV1BetaRegistryByNameServersQueryKey({
+      path: REGISTRY_DEFAULT_PATH,
+    }),
+  })
+}
+
 export function useRegistryUpdateMutation() {
   const queryClient = useQueryClient()
 
@@ -125,6 +141,9 @@ export function useRegistryUpdateMutation() {
 
       await delay(300)
       await putRegistry(body, type)
+      // The backend persists the registry change before login completes, so
+      // evict cached registry auth/info/servers immediately even if login fails.
+      clearRegistryCaches(queryClient)
 
       if (auth) {
         await authenticateWithRegistry(queryClient)
@@ -139,21 +158,7 @@ export function useRegistryUpdateMutation() {
         })
       }
 
-      queryClient.removeQueries({
-        queryKey: REGISTRY_AUTH_CHECKED_KEY,
-      })
-
-      queryClient.removeQueries({
-        queryKey: getApiV1BetaRegistryByNameQueryKey({
-          path: REGISTRY_DEFAULT_PATH,
-        }),
-      })
-
-      queryClient.removeQueries({
-        queryKey: getApiV1BetaRegistryByNameServersQueryKey({
-          path: REGISTRY_DEFAULT_PATH,
-        }),
-      })
+      clearRegistryCaches(queryClient)
     },
     successMsg: 'Registry updated successfully',
     errorMsg: (e) => {

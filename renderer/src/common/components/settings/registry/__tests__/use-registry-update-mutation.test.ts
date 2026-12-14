@@ -17,6 +17,7 @@ import {
   getApiV1BetaRegistryByNameQueryKey,
   getApiV1BetaRegistryByNameServersQueryKey,
 } from '@common/api/generated/@tanstack/react-query.gen'
+import { REGISTRY_AUTH_CHECKED_KEY } from '@/routes/root/guards/handle-registry-auth-redirect'
 import { recordRequests } from '@/common/mocks/node'
 import { mockedPutApiV1BetaRegistryByName } from '@/common/mocks/fixtures/registry_name/put'
 import { mockedPostApiV1BetaRegistryAuthLogin } from '@/common/mocks/fixtures/registry_auth_login/post'
@@ -345,6 +346,7 @@ describe('useRegistryUpdateMutation', () => {
 
       const { queryClient, Wrapper } = createWrapper()
       const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+      const removeSpy = vi.spyOn(queryClient, 'removeQueries')
 
       const { result } = renderHook(() => useRegistryUpdateMutation(), {
         wrapper: Wrapper,
@@ -366,6 +368,20 @@ describe('useRegistryUpdateMutation', () => {
         expect(invalidateSpy).toHaveBeenCalledWith({
           queryKey: getApiV1BetaRegistryQueryKey(),
         })
+      })
+
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: REGISTRY_AUTH_CHECKED_KEY,
+      })
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryByNameQueryKey({
+          path: { name: 'default' },
+        }),
+      })
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryByNameServersQueryKey({
+          path: { name: 'default' },
+        }),
       })
 
       await waitFor(() => {
