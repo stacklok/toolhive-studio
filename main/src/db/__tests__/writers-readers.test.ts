@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import { createTestDb } from './test-helpers'
 
 let testDb: Database.Database
@@ -59,11 +59,13 @@ import {
   writeThreadMessages,
   writeThreadMetadata,
   appendMessageToThread,
+  repairDirtySearchIndexes,
   deleteThreadFromDb,
   clearAllThreadsFromDb,
   writeActiveThread,
   writeThreadArchived,
 } from '../writers/threads-writer'
+import { runMigrations } from '../migrator'
 import {
   threadExists,
   readThread,
@@ -850,5 +852,240 @@ describe('incremental thread writers and existence check', () => {
         parts: [],
       })
     ).toBe(false)
+  })
+
+  it('persists durable dirty-FTS marker on skipped-index writes and repairs on startup', () => {
+    writeThread({
+      id: 't1',
+      title: 'Crash Recovery',
+      messages: [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'initial' }] },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    // Intermediate streaming flush skips FTS5 and records durable dirty marker
+    writeThreadMessages(
+      't1',
+      [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'initial' }] },
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'unfinalized crash token' }],
+        },
+      ],
+      { skipSearchIndex: true, streamingTailOnly: true }
+    )
+
+    expect(readSetting('search_index_dirty:t1')).toBe('1')
+    expect(searchThreads('unfinalized')).toEqual([])
+
+    // Also add an orphaned dirty marker for a missing thread
+    writeSetting('search_index_dirty:deleted-thread', '1')
+
+    // Simulate app restart repairing dirty FTS indexes
+    expect(repairDirtySearchIndexes()).toBe(1)
+
+    expect(readSetting('search_index_dirty:t1')).toBeUndefined()
+    expect(readSetting('search_index_dirty:deleted-thread')).toBeUndefined()
+    expect(searchThreads('unfinalized').map((r) => r.id)).toEqual(['t1'])
+    expect(repairDirtySearchIndexes()).toBe(0)
+  })
+
+  it('runMigrations repairs dirty FTS search indexes on startup', () => {
+    // Use a fresh unmigrated DB so runMigrations applies the schema and then
+    // runs again on a simulated restart after a skipped-index streaming write.
+    testDb.close()
+    testDb = new Database(':memory:')
+    testDb.pragma('foreign_keys = ON')
+
+    runMigrations()
+    writeThread({
+      id: 't-crash',
+      title: 'Restart Test',
+      messages: [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'before' }] },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+    writeThreadMessages(
+      't-crash',
+      [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'before' }] },
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'survived crash token' }],
+        },
+      ],
+      { skipSearchIndex: true, streamingTailOnly: true }
+    )
+    expect(searchThreads('survived')).toEqual([])
+
+    runMigrations()
+
+    expect(readSetting('search_index_dirty:t-crash')).toBeUndefined()
+    expect(searchThreads('survived').map((r) => r.id)).toEqual(['t-crash'])
+  })
+
+  it('clears durable dirty-FTS marker on delete and clearAllThreadsFromDb', () => {
+    writeThread({
+      id: 't1',
+      title: 'Delete Dirty',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+    writeThread({
+      id: 't2',
+      title: 'Clear Dirty',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    writeThreadMessages(
+      't1',
+      [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'alpha' }] }],
+      { skipSearchIndex: true, streamingTailOnly: true }
+    )
+    writeThreadMessages(
+      't2',
+      [{ id: 'u2', role: 'user', parts: [{ type: 'text', text: 'beta' }] }],
+      { skipSearchIndex: true, streamingTailOnly: true }
+    )
+
+    expect(readSetting('search_index_dirty:t1')).toBe('1')
+    deleteThreadFromDb('t1')
+    expect(readSetting('search_index_dirty:t1')).toBeUndefined()
+
+    expect(readSetting('search_index_dirty:t2')).toBe('1')
+    clearAllThreadsFromDb()
+    expect(readSetting('search_index_dirty:t2')).toBeUndefined()
+  })
+
+  it('writeThreadMessages handles empty-thread append, single-message update, and structural fallback', () => {
+    writeThread({
+      id: 't1',
+      title: 'Structural',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    // Append first message to empty thread (streamingTailOnly fast path)
+    writeThreadMessages(
+      't1',
+      [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'first' }] }],
+      { streamingTailOnly: true }
+    )
+    expect(readThread('t1')?.messages.map((m) => m.id)).toEqual(['u1'])
+
+    // Single-message tail update in place
+    writeThreadMessages(
+      't1',
+      [
+        {
+          id: 'u1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'first edited' }],
+        },
+      ],
+      { streamingTailOnly: true }
+    )
+    expect(readThread('t1')?.messages[0]?.parts).toEqual([
+      { type: 'text', text: 'first edited' },
+    ])
+
+    // Populate [u1, hollow, u2] then simulate hollow-assistant healing -> [u1, u2, a1]
+    writeThreadMessages('t1', [
+      { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'one' }] },
+      { id: 'hollow', role: 'assistant', parts: [] },
+      { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'two' }] },
+    ])
+    writeThreadMessages(
+      't1',
+      [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'one' }] },
+        { id: 'u2', role: 'user', parts: [{ type: 'text', text: 'two' }] },
+        {
+          id: 'a1',
+          role: 'assistant',
+          parts: [{ type: 'text', text: 'healed reply' }],
+        },
+      ],
+      { streamingTailOnly: true }
+    )
+    expect(readThread('t1')?.messages.map((m) => m.id)).toEqual([
+      'u1',
+      'u2',
+      'a1',
+    ])
+
+    // Truncation fallback when messages shrink
+    writeThreadMessages(
+      't1',
+      [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'one' }] }],
+      { streamingTailOnly: true }
+    )
+    expect(readThread('t1')?.messages.map((m) => m.id)).toEqual(['u1'])
+  })
+
+  it('writeThreadMetadata updates per-thread settings and handles missing FTS row', () => {
+    writeThread({
+      id: 't1',
+      title: 'Settings Thread',
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'searchable' }],
+        },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    // Remove search row to exercise fallback reindex in writeThreadMetadata & appendMessageToThread
+    testDb.prepare('DELETE FROM thread_search').run()
+    testDb.prepare('DELETE FROM thread_search_ids').run()
+
+    expect(
+      writeThreadMetadata('t1', {
+        title: 'Freshly Indexed Title',
+        archivedAt: 555,
+        agentId: 'agent-1',
+        selectedProvider: 'openai',
+        selectedModel: 'gpt-5',
+        enabledMcpTools: { fetch: ['fetch'] },
+        enabledSkills: ['skill-a'],
+      })
+    ).toBe(true)
+
+    const loaded = readThread('t1')
+    expect(loaded?.archivedAt).toBe(555)
+    expect(loaded?.agentId).toBe('agent-1')
+    expect(loaded?.selectedProvider).toBe('openai')
+    expect(loaded?.selectedModel).toBe('gpt-5')
+    expect(loaded?.enabledMcpTools).toEqual({ fetch: ['fetch'] })
+    expect(loaded?.enabledSkills).toEqual(['skill-a'])
+    expect(searchThreads('Freshly').map((r) => r.id)).toEqual(['t1'])
+
+    // Clear per-thread overrides back to null and test appendMessageToThread without FTS row
+    testDb.prepare('DELETE FROM thread_search').run()
+    testDb.prepare('DELETE FROM thread_search_ids').run()
+    writeThreadMetadata('t1', {
+      enabledMcpTools: null,
+      enabledSkills: null,
+    })
+    appendMessageToThread('t1', {
+      id: 'a2',
+      role: 'assistant',
+      parts: [{ type: 'text', text: 'rebuilt index text' }],
+    })
+    expect(searchThreads('rebuilt').map((r) => r.id)).toEqual(['t1'])
   })
 })

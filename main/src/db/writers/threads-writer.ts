@@ -173,6 +173,7 @@ export function writeThread(thread: ChatSettingsThread): void {
           thread.title ?? '',
           extractSearchText(thread.messages.map((m) => m.parts))
         )
+        clearSearchIndexDirty(db, thread.id)
       })()
     }
   )
@@ -219,29 +220,35 @@ export function writeThreadMessages(
         if (updated.changes === 0) return false
 
         if (options.streamingTailOnly) {
-          const existing = db
+          // Bounded O(log N) lookup on the (thread_id, position) primary key:
+          // only fall back to scanning all message IDs on structural changes.
+          const tailRows = db
             .prepare(
-              'SELECT id, position FROM thread_messages WHERE thread_id = ? ORDER BY position'
+              'SELECT id, position FROM thread_messages WHERE thread_id = ? ORDER BY position DESC LIMIT 2'
             )
             .all(threadId) as Array<{ id: string; position: number }>
 
-          let prefixLen = 0
-          const minLen = Math.min(existing.length, messages.length)
-          while (
-            prefixLen < minLen &&
-            existing[prefixLen]!.id === messages[prefixLen]!.id &&
-            existing[prefixLen]!.position === prefixLen
-          ) {
-            prefixLen++
-          }
+          const tailIdx = messages.length - 1
+          const latestRow = tailRows[0]
+          const prevRow = tailRows[1]
 
-          if (
+          const isTailUpdate =
             messages.length > 0 &&
-            existing.length === messages.length &&
-            prefixLen === messages.length
-          ) {
+            latestRow?.position === tailIdx &&
+            latestRow.id === messages[tailIdx]!.id &&
+            (messages.length === 1 ||
+              (prevRow?.position === tailIdx - 1 &&
+                prevRow.id === messages[tailIdx - 1]!.id))
+
+          const isTailAppend =
+            messages.length > 0 &&
+            ((messages.length === 1 && !latestRow) ||
+              (messages.length > 1 &&
+                latestRow?.position === tailIdx - 1 &&
+                latestRow.id === messages[tailIdx - 1]!.id))
+
+          if (isTailUpdate) {
             // Common mid-stream case: only the tail message content changed.
-            const tailIdx = messages.length - 1
             const serialized = serializeMessage(messages[tailIdx]!)
             db.prepare(
               `UPDATE thread_messages
@@ -254,13 +261,8 @@ export function writeThreadMessages(
               threadId,
               tailIdx
             )
-          } else if (
-            messages.length > 0 &&
-            existing.length === messages.length - 1 &&
-            prefixLen === existing.length
-          ) {
+          } else if (isTailAppend) {
             // Common first-chunk case: a single tail message was appended.
-            const tailIdx = messages.length - 1
             const serialized = serializeMessage(messages[tailIdx]!)
             db.prepare(
               `INSERT INTO thread_messages (id, thread_id, role, parts, metadata, position)
@@ -275,7 +277,23 @@ export function writeThreadMessages(
             )
           } else {
             // Structural change (e.g. hollow-assistant healing or truncation):
-            // replace only from the first diverging position onward.
+            // fall back to full prefix diff and replace from first divergence.
+            const existing = db
+              .prepare(
+                'SELECT id, position FROM thread_messages WHERE thread_id = ? ORDER BY position'
+              )
+              .all(threadId) as Array<{ id: string; position: number }>
+
+            let prefixLen = 0
+            const minLen = Math.min(existing.length, messages.length)
+            while (
+              prefixLen < minLen &&
+              existing[prefixLen]!.id === messages[prefixLen]!.id &&
+              existing[prefixLen]!.position === prefixLen
+            ) {
+              prefixLen++
+            }
+
             const startIdx =
               prefixLen > 0 && prefixLen === messages.length
                 ? prefixLen - 1
@@ -320,7 +338,9 @@ export function writeThreadMessages(
           }
         }
 
-        if (!options.skipSearchIndex) {
+        if (options.skipSearchIndex) {
+          markSearchIndexDirty(db, threadId)
+        } else {
           const row = db
             .prepare('SELECT title FROM threads WHERE id = ?')
             .get(threadId) as { title: string | null } | undefined
@@ -330,6 +350,7 @@ export function writeThreadMessages(
             row?.title ?? '',
             extractSearchText(messages.map((m) => m.parts))
           )
+          clearSearchIndexDirty(db, threadId)
         }
 
         return true
@@ -557,11 +578,80 @@ function reindexThread(
   ).run(rowid, threadId, title, body)
 }
 
+const SEARCH_INDEX_DIRTY_PREFIX = 'search_index_dirty:'
+
+function markSearchIndexDirty(db: Database.Database, threadId: string): void {
+  db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(
+    `${SEARCH_INDEX_DIRTY_PREFIX}${threadId}`,
+    '1'
+  )
+}
+
+function clearSearchIndexDirty(db: Database.Database, threadId: string): void {
+  db.prepare('DELETE FROM settings WHERE key = ?').run(
+    `${SEARCH_INDEX_DIRTY_PREFIX}${threadId}`
+  )
+}
+
 function unindexThread(db: Database.Database, threadId: string): void {
   db.prepare(
     'DELETE FROM thread_search WHERE rowid = (SELECT rowid FROM thread_search_ids WHERE thread_id = ?)'
   ).run(threadId)
   db.prepare('DELETE FROM thread_search_ids WHERE thread_id = ?').run(threadId)
+  clearSearchIndexDirty(db, threadId)
+}
+
+/**
+ * Rebuilds FTS5 search entries for any threads whose intermediate streaming
+ * writes skipped indexing and never reached finalization (e.g. crash or
+ * force-quit), then clears their durable dirty markers.
+ */
+export function repairDirtySearchIndexes(): number {
+  if (!isDbWritable()) return 0
+  return withDbSpan('DB repair dirty search indexes', 'db.write', {}, () => {
+    const db = getDb()
+    const dirtyRows = db
+      .prepare('SELECT key FROM settings WHERE key LIKE ?')
+      .all(`${SEARCH_INDEX_DIRTY_PREFIX}%`) as Array<{ key: string }>
+
+    if (dirtyRows.length === 0) return 0
+
+    let repaired = 0
+    db.transaction(() => {
+      const selectThread = db.prepare('SELECT title FROM threads WHERE id = ?')
+      const selectParts = db.prepare(
+        'SELECT parts FROM thread_messages WHERE thread_id = ? ORDER BY position'
+      )
+
+      for (const { key } of dirtyRows) {
+        const threadId = key.slice(SEARCH_INDEX_DIRTY_PREFIX.length)
+        const thread = selectThread.get(threadId) as
+          { title: string | null } | undefined
+        if (!thread) {
+          clearSearchIndexDirty(db, threadId)
+          continue
+        }
+        const rows = selectParts.all(threadId) as Array<{ parts: string }>
+        const partsList = rows.map((row) => {
+          try {
+            return JSON.parse(row.parts) as unknown
+          } catch {
+            return null
+          }
+        })
+        reindexThread(
+          db,
+          threadId,
+          thread.title ?? '',
+          extractSearchText(partsList)
+        )
+        clearSearchIndexDirty(db, threadId)
+        repaired++
+      }
+    })()
+
+    return repaired
+  })
 }
 
 export function deleteThreadFromDb(threadId: string): void {
@@ -612,6 +702,9 @@ export function clearAllThreadsFromDb(): void {
       db.prepare('DELETE FROM thread_messages').run()
       db.prepare('DELETE FROM thread_search').run()
       db.prepare('DELETE FROM thread_search_ids').run()
+      db.prepare('DELETE FROM settings WHERE key LIKE ?').run(
+        `${SEARCH_INDEX_DIRTY_PREFIX}%`
+      )
       db.prepare('DELETE FROM threads').run()
       db.prepare('DELETE FROM active_thread').run()
     })()
