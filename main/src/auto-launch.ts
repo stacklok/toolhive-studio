@@ -32,11 +32,17 @@ export function createDesktopEntry(execPath: string): string {
     .concat('\n')
 }
 
-let cachedAutoLaunch: { platform: NodeJS.Platform; value: boolean } | null =
-  null
+const AUTO_LAUNCH_CACHE_TTL_MS = 30_000
+
+let cachedAutoLaunch: {
+  platform: NodeJS.Platform
+  value: boolean
+  updatedAt: number
+} | null = null
 
 export function setAutoLaunch(enabled: boolean) {
-  cachedAutoLaunch = { platform: process.platform, value: enabled }
+  let succeeded = true
+
   if (process.platform === 'darwin') {
     app.setLoginItemSettings({
       openAtLogin: enabled,
@@ -68,6 +74,7 @@ export function setAutoLaunch(enabled: boolean) {
         writeFileSync(desktopFile, desktopEntry)
         log.info(`Created autostart file: ${desktopFile}`)
       } catch (error) {
+        succeeded = false
         log.error('Failed to create autostart file: ', error)
       }
     } else {
@@ -77,14 +84,29 @@ export function setAutoLaunch(enabled: boolean) {
           log.info(`Removed autostart file: ${desktopFile}`)
         }
       } catch (error) {
+        succeeded = false
         log.error('Failed to remove autostart file: ', error)
       }
     }
   }
+
+  if (succeeded) {
+    cachedAutoLaunch = {
+      platform: process.platform,
+      value: enabled,
+      updatedAt: Date.now(),
+    }
+  } else {
+    cachedAutoLaunch = null
+  }
 }
 
 export function getAutoLaunchStatus(): boolean {
-  if (cachedAutoLaunch && cachedAutoLaunch.platform === process.platform) {
+  if (
+    cachedAutoLaunch &&
+    cachedAutoLaunch.platform === process.platform &&
+    Date.now() - cachedAutoLaunch.updatedAt < AUTO_LAUNCH_CACHE_TTL_MS
+  ) {
     return cachedAutoLaunch.value
   }
 
@@ -111,6 +133,10 @@ export function getAutoLaunchStatus(): boolean {
     value = settings.openAtLogin
   }
 
-  cachedAutoLaunch = { platform: process.platform, value }
+  cachedAutoLaunch = {
+    platform: process.platform,
+    value,
+    updatedAt: Date.now(),
+  }
   return value
 }

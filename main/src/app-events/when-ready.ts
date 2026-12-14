@@ -5,7 +5,11 @@ import { reconcileFromStore } from '../db/reconcile-from-store'
 import { bootstrapChatRuntime } from '../chat/runtime/lifecycle'
 import { resetUpdateState, initAutoUpdate } from '../auto-update'
 import { validateCliAlignment, handleValidationResult } from '../cli'
-import { setCliValidationResult, getTray } from '../app-state'
+import {
+  setCliValidationResult,
+  setCliValidationPromise,
+  getTray,
+} from '../app-state'
 import { initTray, safeTrayDestroy } from '../system-tray'
 import { createApplicationMenu } from '../menu'
 import {
@@ -87,6 +91,7 @@ export function register() {
           setCliValidationResult({ status: 'valid' })
           return Promise.resolve()
         })()
+    setCliValidationPromise(cliValidationPromise)
 
     // Initialize tray and menu synchronously before starting ToolHive so
     // startToolhive can update tray status as soon as the process spawns.
@@ -104,11 +109,15 @@ export function register() {
       windowCreator: () => createMainWindow(),
     })
 
-    // Spawn ToolHive immediately in parallel with window creation and chat bootstrap.
+    // Spawn ToolHive immediately in parallel with chat bootstrap and CLI validation.
     const toolhiveStartPromise = startToolhive()
     void startConfiguredLlmProxyIfNeeded()
 
-    // Create main window concurrently with ToolHive spawn, CLI validation, and chat init
+    // Ensure the local SQLite/Effect chat runtime is ready before opening the
+    // window so immediate Playground IPC calls never observe a half-booted state.
+    await chatRuntimePromise
+
+    // Create main window concurrently with ToolHive spawn and CLI validation.
     try {
       const mainWindow = await createMainWindow()
 

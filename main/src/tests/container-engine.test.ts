@@ -60,7 +60,7 @@ describe('checkContainerEngine', () => {
       ['ps'],
       expect.objectContaining({
         windowsHide: true,
-        timeout: 5_000,
+        timeout: 10_000,
         env: expect.objectContaining({
           PATH: '/usr/local/bin:/opt/homebrew/bin',
         }),

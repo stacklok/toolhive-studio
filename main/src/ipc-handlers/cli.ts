@@ -7,7 +7,11 @@ import {
   repairCliSymlink,
 } from '../cli'
 import { checkPathConfiguration } from '../cli/path-configurator'
-import { getCliValidationResult, setCliValidationResult } from '../app-state'
+import {
+  getCliValidationResult,
+  setCliValidationResult,
+  waitForCliValidationResult,
+} from '../app-state'
 
 export function register() {
   ipcMain.handle('cli-alignment:get-status', () => getCliAlignmentStatus())
@@ -19,7 +23,7 @@ export function register() {
   )
 
   ipcMain.handle('cli-alignment:get-validation-result', () =>
-    getCliValidationResult()
+    waitForCliValidationResult()
   )
 
   ipcMain.handle('cli-alignment:validate', async () => {

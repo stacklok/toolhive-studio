@@ -28,6 +28,16 @@ import log from '../logger'
 const execAsyncRaw = promisify(exec)
 const execFileAsyncRaw = promisify(execFile)
 
+function expandWindowsEnvVars(value: string): string {
+  const envEntries = Object.entries(process.env)
+  return value.replace(/%([^%]+)%/g, (match, name: string) => {
+    const found = envEntries.find(
+      ([k]) => k.toLowerCase() === name.toLowerCase()
+    )
+    return found?.[1] ?? match
+  })
+}
+
 /**
  * Reads the Windows HKCU\Environment Path value directly via `reg.exe`
  * (~15-30ms) instead of booting the PowerShell CLR + user profile (~500-2000ms).
@@ -40,9 +50,12 @@ async function readWindowsUserPath(): Promise<string> {
       ['query', 'HKCU\\Environment', '/v', 'Path'],
       { windowsHide: true, timeout: 5_000 }
     )
-    const match = /^\s*Path\s+REG_(?:EXPAND_)?SZ\s+(.*)$/im.exec(stdout)
-    if (match?.[1] !== undefined) {
-      return match[1].trim()
+    const match = /^\s*Path\s+(REG_(?:EXPAND_)?SZ)\s+(.*)$/im.exec(stdout)
+    if (match?.[2] !== undefined) {
+      const rawValue = match[2].trim()
+      return match[1]!.toUpperCase() === 'REG_EXPAND_SZ'
+        ? expandWindowsEnvVars(rawValue)
+        : rawValue
     }
   } catch {
     // Fall through to PowerShell

@@ -5,7 +5,7 @@ import log from './logger'
 import { createEnhancedPath } from './utils/enhanced-path'
 
 const execFileAsync = promisify(execFile)
-const CONTAINER_CHECK_TIMEOUT_MS = 5_000
+const CONTAINER_CHECK_TIMEOUT_MS = 10_000
 
 interface ContainerEngineStatus {
   docker: boolean

@@ -37,6 +37,9 @@ export async function blockQuit(source: string, event?: Electron.Event) {
           const shutdownWindow = await recreateMainWindowForShutdown()
           if (shutdownWindow) {
             sendToMainWindowRenderer('graceful-exit')
+            // Brief yield so the renderer can navigate to /shutdown and paint
+            // before workload stop calls begin, without stalling 0-server quits.
+            await new Promise((resolve) => setTimeout(resolve, 100))
           }
         } catch (err) {
           log.error('Failed to send graceful-exit message: ', err)

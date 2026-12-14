@@ -77,13 +77,14 @@ export function useCurrentUpdateState() {
     },
     refetchInterval: (query) => {
       const state = query.state.data
-      // Only poll rapidly while an update transition is actively in progress;
-      // avoid firing 3.3 IPCs/sec indefinitely while idle or downloaded.
+      // Poll rapidly while an update transition is actively in progress;
+      // use a lighter 2s interval while the Version tab is open and idle so
+      // manual updates and background downloads still reflect promptly.
       return state === 'checking' ||
         state === 'downloading' ||
         state === 'installing'
         ? 300
-        : false
+        : 2_000
     },
     refetchOnMount: true,
     refetchOnWindowFocus: true,

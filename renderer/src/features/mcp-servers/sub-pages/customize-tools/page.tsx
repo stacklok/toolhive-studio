@@ -76,7 +76,6 @@ export function CustomizeToolsPage() {
       !isWorkloadPending &&
       workload?.status === 'running',
     refetchOnWindowFocus: false,
-    staleTime: 30_000,
   })
 
   const { data: availableSecrets } = useQuery({
