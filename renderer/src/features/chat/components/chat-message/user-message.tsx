@@ -11,6 +11,8 @@ import { getMessageCopyText } from '../../lib/message-copy-text'
 import { useChatComposer } from '../chat-composer-context'
 import type { ChatUIMessage } from '../../types'
 
+const STREAMDOWN_PLUGINS = { code, mermaid, cjk }
+
 interface UserMessageProps {
   message: ChatUIMessage
   status: ChatStatus
@@ -58,7 +60,7 @@ export function UserMessage({ message, status }: UserMessageProps) {
           >
             <div className="break-words">
               <Streamdown
-                plugins={{ code, mermaid, cjk }}
+                plugins={STREAMDOWN_PLUGINS}
                 isAnimating={status === 'streaming'}
                 className="prose prose-sm max-w-none [&_code]:text-sm
                   [&_em]:italic [&_p]:mb-0 [&_p:last-child]:mb-0 [&_pre]:text-xs

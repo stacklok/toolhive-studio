@@ -4,10 +4,20 @@
 // see: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/escape#browser_compatibility
 import RegexpEscape from 'regexp.escape'
 
-export const highlight = (text: string, query: string): React.ReactNode => {
+export const createHighlightRegex = (query: string): RegExp | null => {
+  if (!query) return null
+  return new RegExp(`(${RegexpEscape(query)})`, 'gi')
+}
+
+export const highlight = (
+  text: string,
+  query: string,
+  precompiledRegex?: RegExp | null
+): React.ReactNode => {
   if (!query) return text
 
-  const regex = new RegExp(`(${RegexpEscape(query)})`, 'gi')
+  const regex = precompiledRegex ?? createHighlightRegex(query)
+  if (!regex) return text
 
   return text.split(regex).map((part, i) =>
     i % 2 === 1 ? (

@@ -3,12 +3,57 @@ import {
   getApiV1BetaWorkloadsByNameOptions,
 } from '@common/api/generated/@tanstack/react-query.gen'
 import { useQuery } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { gt as semverGt, valid as semverValid } from 'semver'
 import type {
   RegistryImageMetadata,
   RegistryRemoteServerMetadata,
   V1ListServersResponse,
 } from '@common/api/registry-types'
+
+const REGISTRY_INDEX_STALE_TIME_MS = 60_000
+
+interface RegistryServerIndex {
+  byUrl: Map<string, RegistryRemoteServerMetadata>
+  byImage: Map<string, RegistryImageMetadata>
+}
+
+const registryIndexCache = new WeakMap<
+  V1ListServersResponse,
+  RegistryServerIndex
+>()
+
+function getRegistryIndex(
+  data: V1ListServersResponse | undefined
+): RegistryServerIndex | null {
+  if (!data) return null
+  const cached = registryIndexCache.get(data)
+  if (cached) return cached
+
+  const byUrl = new Map<string, RegistryRemoteServerMetadata>()
+  for (const item of data.remote_servers ?? []) {
+    if (item.url && !byUrl.has(item.url)) {
+      byUrl.set(item.url, item)
+    }
+  }
+
+  const byImage = new Map<string, RegistryImageMetadata>()
+  for (const item of data.servers ?? []) {
+    const key = getImageNameWithoutTag(item.image)
+    if (key && !byImage.has(key)) {
+      byImage.set(key, item)
+    }
+  }
+
+  const index = { byUrl, byImage }
+  registryIndexCache.set(data, index)
+  return index
+}
+
+export interface ServerWorkloadHint {
+  image?: string
+  remote?: boolean
+}
 
 export interface IsFromRegistryToolDiff {
   hasExactMatch: boolean
@@ -42,34 +87,45 @@ function hasRegistryTagUpdate(registryTag: string, localTag: string): boolean {
   return true
 }
 
-export function useIsServerFromRegistry(serverName: string) {
-  const { data: workload } = useQuery({
+export function useIsServerFromRegistry(
+  serverName: string,
+  workloadHint?: ServerWorkloadHint
+) {
+  const hasInlineContainerImage = Boolean(
+    workloadHint && !workloadHint.remote && workloadHint.image
+  )
+  const { data: fetchedWorkload } = useQuery({
     ...getApiV1BetaWorkloadsByNameOptions({
       path: { name: serverName || '' },
     }),
-    enabled: !!serverName,
+    enabled: !!serverName && !hasInlineContainerImage,
+    staleTime: REGISTRY_INDEX_STALE_TIME_MS,
     retry: false,
   })
   const { data } = useQuery({
     ...getApiV1BetaRegistryByNameServersOptions({ path: { name: 'default' } }),
     enabled: !!serverName,
+    staleTime: REGISTRY_INDEX_STALE_TIME_MS,
     retry: false,
   })
-  const { servers: serversList = [], remote_servers: remoteServersList = [] } =
-    (data as V1ListServersResponse | undefined) || {}
 
-  // If workload has a URL defined, it's a remote server - match by URL
-  const matchedRegistryItem = workload?.url
-    ? remoteServersList.find(
-        (item: RegistryRemoteServerMetadata) => item.url === workload.url
-      )
-    : workload?.image?.length
-      ? serversList.find(
-          (item: RegistryImageMetadata) =>
-            getImageNameWithoutTag(item.image) ===
-            getImageNameWithoutTag(workload?.image)
-        )
-      : undefined
+  const workloadImage = hasInlineContainerImage
+    ? workloadHint?.image
+    : fetchedWorkload?.image
+  const workloadUrl = hasInlineContainerImage ? undefined : fetchedWorkload?.url
+
+  const matchedRegistryItem = useMemo(() => {
+    const index = getRegistryIndex(data as V1ListServersResponse | undefined)
+    if (!index) return undefined
+    // If workload has a URL defined, it's a remote server - match by URL
+    if (workloadUrl) {
+      return index.byUrl.get(workloadUrl)
+    }
+    if (workloadImage?.length) {
+      return index.byImage.get(getImageNameWithoutTag(workloadImage))
+    }
+    return undefined
+  }, [data, workloadUrl, workloadImage])
 
   const isFromRegistry =
     matchedRegistryItem && !!matchedRegistryItem?.tools?.length
@@ -79,7 +135,7 @@ export function useIsServerFromRegistry(serverName: string) {
     matchedRegistryItem && 'image' in matchedRegistryItem
       ? getImageTag(matchedRegistryItem.image)
       : undefined
-  const localTag = workload?.image ? getImageTag(workload.image) : undefined
+  const localTag = workloadImage ? getImageTag(workloadImage) : undefined
 
   const hasTagDrift =
     registryTag !== undefined && localTag !== undefined

@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 
+export function isElementTruncated(element: HTMLElement | null): boolean {
+  if (!element) return false
+  return (
+    element.scrollWidth > element.clientWidth ||
+    element.scrollHeight > element.clientHeight
+  )
+}
+
 /**
  * Detects when an element's text is visually truncated.
  * Works for single-line (with `truncate`) and multi-line (line-clamp) cases.
@@ -17,10 +25,7 @@ export function useIsTruncated<T extends HTMLElement>(
     if (!element) return
 
     const measure = () => {
-      const nextIsTruncated =
-        element.scrollWidth > element.clientWidth ||
-        element.scrollHeight > element.clientHeight
-      setIsTruncated(nextIsTruncated)
+      setIsTruncated(isElementTruncated(element))
     }
 
     const scheduleMeasure = () => {

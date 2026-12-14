@@ -25,21 +25,26 @@ export function ManageClientsButton({
 }: ManageClientsButtonProps) {
   const promptForm = usePrompt()
 
-  const {
-    installedClients,
-    defaultValues,
-    reconcileGroupClients,
-    getClientFieldName,
-  } = useManageClients(groupName)
+  const { loadClientsSnapshot, reconcileGroupClients, getClientFieldName } =
+    useManageClients(groupName, { enabled: false })
 
   const { mutateAsync: saveClients } = useToastMutation({
-    mutationFn: reconcileGroupClients,
+    mutationFn: ({
+      desiredValues,
+      snapshot,
+    }: {
+      desiredValues: Record<string, boolean>
+      snapshot: Awaited<ReturnType<typeof loadClientsSnapshot>>
+    }) => reconcileGroupClients(desiredValues, snapshot),
     loadingMsg: 'Saving client settings...',
     successMsg: 'Client settings saved',
     errorMsg: 'Failed to save client settings',
   })
 
   const handleManageClients = async () => {
+    const snapshot = await loadClientsSnapshot()
+    const { installedClients, defaultValues } = snapshot
+
     const registeredClientsCount =
       Object.values(defaultValues).filter(Boolean).length
 
@@ -99,7 +104,7 @@ export function ManageClientsButton({
     })
 
     if (result) {
-      await saveClients(result)
+      await saveClients({ desiredValues: result, snapshot })
     }
   }
 

@@ -84,6 +84,7 @@ function GridCardsMcpServersContent({
                 name={mcpServer.name}
                 status={mcpServer.status}
                 remote={mcpServer.remote}
+                packageName={mcpServer.package}
                 statusContext={mcpServer.status_context}
                 url={mcpServer.url ?? ''}
                 transport={mcpServer.transport_type}
