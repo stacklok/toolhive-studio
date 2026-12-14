@@ -6,6 +6,10 @@ import {
   providerHasApiKey as hasApiKey,
 } from '../lib/utils'
 import { THV_LLM_PROVIDER_ID } from '../lib/gateway-provider'
+import {
+  CHAT_PROVIDERS_QUERY_KEY,
+  fetchChatProviders,
+} from './use-available-models'
 
 export type ProviderWithSettings =
   | {
@@ -121,10 +125,11 @@ function useProviderSettings(provider: string) {
 }
 
 function useAllProvidersWithSettings() {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: CHAT_SETTINGS_KEYS.allProvidersWithSettings,
     queryFn: async (): Promise<ProviderWithSettings[]> => {
-      const allProviders = await window.electronAPI.chat.getProviders()
+      const allProviders = await fetchChatProviders(queryClient)
 
       const providersWithSettings = await Promise.all(
         allProviders.map(async (provider): Promise<ProviderWithSettings> => {
@@ -212,8 +217,15 @@ export function useChatSettings(threadId?: string | null) {
   const {
     data: allProvidersWithSettings,
     isLoading: isAllProviderWithSettingsLoading,
-    refetch: refetchProviders,
+    refetch: refetchAllProviders,
   } = useAllProvidersWithSettings()
+
+  const refetchProviders = useCallback(async () => {
+    await queryClient.invalidateQueries({
+      queryKey: CHAT_PROVIDERS_QUERY_KEY,
+    })
+    return refetchAllProviders()
+  }, [queryClient, refetchAllProviders])
 
   // Per-thread enabled MCP tools when a threadId is in scope, falling back
   // to global. Derive enabled servers from the tools blob locally.
@@ -382,6 +394,9 @@ export function useChatSettings(threadId?: string | null) {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({
         queryKey: CHAT_SETTINGS_KEYS.settings(variables.provider),
+      })
+      queryClient.invalidateQueries({
+        queryKey: CHAT_PROVIDERS_QUERY_KEY,
       })
       queryClient.invalidateQueries({
         queryKey: CHAT_SETTINGS_KEYS.allProvidersWithSettings,

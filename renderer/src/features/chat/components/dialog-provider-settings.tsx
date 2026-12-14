@@ -31,6 +31,7 @@ import {
   isLocalServerProvider,
   getProviderCredential,
 } from '../hooks/use-chat-settings'
+import { CHAT_PROVIDERS_QUERY_KEY } from '../hooks/use-available-models'
 import { ScrollArea } from '@/common/components/ui/scroll-area'
 import { trackEvent } from '@/common/lib/analytics'
 import type { ChatSettings } from '../types'
@@ -280,6 +281,9 @@ export function DialogProviderSettings({
 
       await Promise.all([
         queryClient.invalidateQueries({
+          queryKey: CHAT_PROVIDERS_QUERY_KEY,
+        }),
+        queryClient.invalidateQueries({
           queryKey: ['chat', 'allProvidersWithSettings'],
         }),
         queryClient.invalidateQueries({
@@ -427,6 +431,9 @@ export function DialogProviderSettings({
                         ) : null}
                         <LlmGatewaySettingsPanel
                           onStatusChange={() => {
+                            void queryClient.invalidateQueries({
+                              queryKey: CHAT_PROVIDERS_QUERY_KEY,
+                            })
                             void queryClient.invalidateQueries({
                               queryKey: ['chat', 'availableModels'],
                             })

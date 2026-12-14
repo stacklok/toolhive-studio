@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CHAT_PROVIDERS_QUERY_KEY } from '../hooks/use-available-models'
 import { Button } from '@/common/components/ui/button'
 import { Badge } from '@/common/components/ui/badge'
 import { Input } from '@/common/components/ui/input'
@@ -110,6 +111,9 @@ export function LlmGatewaySettingsPanel({
       }
       setSaveError(null)
       await queryClient.invalidateQueries({ queryKey: ['chat', 'llmGateway'] })
+      await queryClient.invalidateQueries({
+        queryKey: CHAT_PROVIDERS_QUERY_KEY,
+      })
       await queryClient.invalidateQueries({
         queryKey: ['chat', 'availableModels'],
       })
