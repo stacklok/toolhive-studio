@@ -76,18 +76,26 @@ async function getAllServers(
   }
 }
 
+/** Progressive polling backoff (ms) so fast container stops complete quickly. */
+const SHUTDOWN_POLL_INTERVALS_MS = [150, 250, 500, 1000, 2000]
+
 /** Poll until all servers are stopped or timeout is reached */
 async function pollUntilAllStopped(
   client: ReturnType<typeof createApiClient>,
   serverNames: string[],
   maxAttempts = 20,
-  intervalMs = 2000
+  intervalMs?: number
 ): Promise<boolean> {
   const finalStatuses = ['stopped', 'error', 'unknown', 'unhealthy']
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if (attempt > 0) {
-      await delay(intervalMs)
+      const waitMs =
+        intervalMs ??
+        SHUTDOWN_POLL_INTERVALS_MS[
+          Math.min(attempt - 1, SHUTDOWN_POLL_INTERVALS_MS.length - 1)
+        ]!
+      await delay(waitMs)
     }
 
     try {
@@ -119,7 +127,15 @@ async function pollUntilAllStopped(
 /** Stop every running server in parallel and wait until *all* are down. */
 export async function stopAllServers(
   _binPath: string,
-  opts: { port?: number; createFetch?: () => typeof fetch }
+  opts: {
+    port?: number
+    createFetch?: () => typeof fetch
+    /**
+     * Optional hook invoked only when at least one running server needs to be
+     * stopped (e.g. showing the shutdown screen without stalling 0-server quits).
+     */
+    onBeforeStop?: (runningServers: CoreWorkload[]) => Promise<void> | void
+  }
 ): Promise<void> {
   const customFetch = opts.createFetch?.()
   const client = createApiClient({ port: opts.port, customFetch })
@@ -133,6 +149,8 @@ export async function stopAllServers(
     log.info('No running servers – teardown complete')
     return
   }
+
+  await opts.onBeforeStop?.(servers)
 
   // Store the servers that are about to be shut down
   try {

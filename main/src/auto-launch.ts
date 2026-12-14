@@ -32,7 +32,11 @@ export function createDesktopEntry(execPath: string): string {
     .concat('\n')
 }
 
+let cachedAutoLaunch: { platform: NodeJS.Platform; value: boolean } | null =
+  null
+
 export function setAutoLaunch(enabled: boolean) {
+  cachedAutoLaunch = { platform: process.platform, value: enabled }
   if (process.platform === 'darwin') {
     app.setLoginItemSettings({
       openAtLogin: enabled,
@@ -80,6 +84,11 @@ export function setAutoLaunch(enabled: boolean) {
 }
 
 export function getAutoLaunchStatus(): boolean {
+  if (cachedAutoLaunch && cachedAutoLaunch.platform === process.platform) {
+    return cachedAutoLaunch.value
+  }
+
+  let value: boolean
   if (process.platform === 'linux') {
     const desktopFile = path.join(
       homedir(),
@@ -87,20 +96,21 @@ export function getAutoLaunchStatus(): boolean {
       'autostart',
       `${AUTO_LAUNCH_DESKTOP_FILENAME}.desktop`
     )
-    return existsSync(desktopFile)
-  }
-
-  // For Windows, we need to pass the same path and args that were used in setAutoLaunch
-  // to get the correct status
-  if (process.platform === 'win32') {
+    value = existsSync(desktopFile)
+  } else if (process.platform === 'win32') {
+    // For Windows, we need to pass the same path and args that were used in setAutoLaunch
+    // to get the correct status
     const settings = app.getLoginItemSettings({
       path: process.execPath,
       args: ['--hidden'],
     })
-    return settings.openAtLogin
+    value = settings.openAtLogin
+  } else {
+    // For macOS, no parameters needed
+    const settings = app.getLoginItemSettings()
+    value = settings.openAtLogin
   }
 
-  // For macOS, no parameters needed
-  const settings = app.getLoginItemSettings()
-  return settings.openAtLogin
+  cachedAutoLaunch = { platform: process.platform, value }
+  return value
 }

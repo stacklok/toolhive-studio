@@ -49,7 +49,9 @@ export function useAppVersion() {
         throw error
       }
     },
-    refetchOnMount: true,
+    staleTime: 5 * 60_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
   })
 }
 
@@ -75,8 +77,13 @@ export function useCurrentUpdateState() {
     },
     refetchInterval: (query) => {
       const state = query.state.data
-      // Stop polling when state is 'downloaded'
-      return state === 'downloaded' ? false : 300
+      // Only poll rapidly while an update transition is actively in progress;
+      // avoid firing 3.3 IPCs/sec indefinitely while idle or downloaded.
+      return state === 'checking' ||
+        state === 'downloading' ||
+        state === 'installing'
+        ? 300
+        : false
     },
     refetchOnMount: true,
     refetchOnWindowFocus: true,

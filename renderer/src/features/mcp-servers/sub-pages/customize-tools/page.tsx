@@ -68,19 +68,15 @@ export function CustomizeToolsPage() {
     queryKey: ['workload-available-tools', serverName, workload?.name],
     queryFn: async () => {
       if (!workload) return null
-      const results =
-        await window.electronAPI.utils.getWorkloadAvailableTools(workload)
-      // for showing the loading state
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      return results
+      return window.electronAPI.utils.getWorkloadAvailableTools(workload)
     },
     enabled:
       !!serverName &&
       !isWorkloadLoading &&
       !isWorkloadPending &&
       workload?.status === 'running',
-    refetchOnWindowFocus: true,
-    staleTime: 0,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   })
 
   const { data: availableSecrets } = useQuery({

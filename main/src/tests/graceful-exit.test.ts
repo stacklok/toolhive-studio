@@ -330,8 +330,8 @@ describe('graceful-exit', () => {
 
       await stopAllServers('', { port: 3000 })
 
-      // Should call delay between polling attempts (not on first attempt)
-      expect(mockDelay).toHaveBeenCalledWith(2000)
+      // Should call delay with progressive backoff between polling attempts
+      expect(mockDelay).toHaveBeenCalledWith(150)
     })
   })
 

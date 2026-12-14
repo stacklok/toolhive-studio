@@ -25,42 +25,74 @@ import log from '../logger'
 
 export function register() {
   app.whenReady().then(async () => {
+    // Register CSP header handler once before loading the window, with a
+    // precomputed CSP string rather than rebuilding it on every response.
+    const cspHeader =
+      process.env.NODE_ENV === 'development'
+        ? null
+        : [getCspString(import.meta.env.VITE_SENTRY_DSN)]
+
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      if (!cspHeader) {
+        return callback({ responseHeaders: details.responseHeaders })
+      }
+      return callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': cspHeader,
+        },
+      })
+    })
+
     // Initialize SQLite database, run migrations, and reconcile from electron-store
+    // synchronously first so downstream startup tasks can safely read settings.
+    let dbReady = false
     try {
       getDb()
       runMigrations()
       reconcileFromStore()
-      await bootstrapChatRuntime()
+      dbReady = true
     } catch (err) {
       log.error('[DB] Database initialization failed:', err)
     }
 
     resetUpdateState()
 
-    // ──────────────────────────────────────────────────────────────────────────
-    //  CLI Alignment Validation (THV-0020)
-    //  Skip in dev mode since bundled CLI may not exist.
-    //  Validation result is stored for renderer to query - renderer shows UI for
-    //  issues that require user interaction (external CLI, broken/tampered symlink).
-    //  Set FORCE_CLI_VALIDATION=true to test validation in dev mode.
-    // ──────────────────────────────────────────────────────────────────────────
+    // Register IPC handlers for renderer -> main -> thv API bridge before
+    // creating the window so the renderer can talk to the socket immediately.
+    registerApiFetchHandlers()
+
+    // Overlap independent startup work instead of running a strict serial
+    // waterfall: ToolHive daemon spawn, chat runtime bootstrap, CLI alignment
+    // validation, and BrowserWindow creation can all make progress concurrently.
+    const chatRuntimePromise = dbReady
+      ? bootstrapChatRuntime().catch((err) => {
+          log.error('[DB] Chat runtime initialization failed:', err)
+        })
+      : Promise.resolve()
+
     const shouldValidateCli =
       app.isPackaged || process.env.FORCE_CLI_VALIDATION === 'true'
-    if (shouldValidateCli) {
-      const validation = await validateCliAlignment()
-      const result = await handleValidationResult(validation)
-      setCliValidationResult(result)
-      log.info(`CLI validation result: ${result.status}`)
-    } else {
-      log.info('Skipping CLI alignment validation in dev mode')
-      setCliValidationResult({ status: 'valid' })
-    }
+    const cliValidationPromise = shouldValidateCli
+      ? (async () => {
+          const validation = await validateCliAlignment()
+          const result = await handleValidationResult(validation)
+          setCliValidationResult(result)
+          log.info(`CLI validation result: ${result.status}`)
+        })().catch((err) => {
+          log.error('CLI alignment validation failed:', err)
+        })
+      : (() => {
+          log.info('Skipping CLI alignment validation in dev mode')
+          setCliValidationResult({ status: 'valid' })
+          return Promise.resolve()
+        })()
 
-    // Initialize tray first
+    // Initialize tray and menu synchronously before starting ToolHive so
+    // startToolhive can update tray status as soon as the process spawns.
     try {
-      initTray({ toolHiveIsRunning: false }) // Start with false, will update after ToolHive starts
+      initTray({ toolHiveIsRunning: false })
       log.info('System tray initialized successfully')
-      // Setup application menu
       createApplicationMenu()
     } catch (error) {
       log.error('Failed to initialize system tray: ', error)
@@ -72,15 +104,11 @@ export function register() {
       windowCreator: () => createMainWindow(),
     })
 
-    // Start ToolHive with tray reference
-    await startToolhive()
-
+    // Spawn ToolHive immediately in parallel with window creation and chat bootstrap.
+    const toolhiveStartPromise = startToolhive()
     void startConfiguredLlmProxyIfNeeded()
 
-    // Register IPC handlers for renderer -> main -> thv API bridge
-    registerApiFetchHandlers()
-
-    // Create main window
+    // Create main window concurrently with ToolHive spawn, CLI validation, and chat init
     try {
       const mainWindow = await createMainWindow()
 
@@ -126,6 +154,12 @@ export function register() {
       log.error('Failed to create main window:', error)
     }
 
+    await Promise.all([
+      toolhiveStartPromise,
+      chatRuntimePromise,
+      cliValidationPromise,
+    ])
+
     // Handle deep link URL from initial cold launch (Windows/Linux).
     // On macOS this is handled by the 'open-url' event in will-finish-launching.
     if (process.platform !== 'darwin') {
@@ -137,20 +171,6 @@ export function register() {
         handleDeepLink(initialDeepLink)
       }
     }
-
-    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-      if (process.env.NODE_ENV === 'development') {
-        return callback({ responseHeaders: details.responseHeaders })
-      }
-      return callback({
-        responseHeaders: {
-          ...details.responseHeaders,
-          'Content-Security-Policy': [
-            getCspString(import.meta.env.VITE_SENTRY_DSN),
-          ],
-        },
-      })
-    })
 
     // Non-Windows platforms: refresh tray icon when theme changes
     nativeTheme.on('updated', () => {

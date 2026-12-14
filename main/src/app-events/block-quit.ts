@@ -13,7 +13,6 @@ import { stopOwnedProxy } from '../chat/providers/thv-llm'
 import { stopAllServers } from '../graceful-exit'
 import { createMainProcessFetch } from '../unix-socket-fetch'
 import { safeTrayDestroy } from '../system-tray'
-import { delay } from '../../../utils/delay'
 import { shutdownChatRuntime } from '../chat/runtime/lifecycle'
 import log from '../logger'
 
@@ -29,20 +28,21 @@ export async function blockQuit(source: string, event?: Electron.Event) {
   }
 
   try {
-    const shutdownWindow = await recreateMainWindowForShutdown()
-
-    if (shutdownWindow) {
-      sendToMainWindowRenderer('graceful-exit')
-
-      // Give renderer time to navigate to shutdown page
-      await delay(500)
-    }
-  } catch (err) {
-    log.error('Failed to send graceful-exit message: ', err)
-  }
-
-  try {
-    await stopAllServers(binPath, { createFetch: createMainProcessFetch })
+    await stopAllServers(binPath, {
+      createFetch: createMainProcessFetch,
+      // Only recreate/show the shutdown UI when there are actually running
+      // servers to stop, avoiding a 500-1500ms stall on 0-server quits.
+      onBeforeStop: async () => {
+        try {
+          const shutdownWindow = await recreateMainWindowForShutdown()
+          if (shutdownWindow) {
+            sendToMainWindowRenderer('graceful-exit')
+          }
+        } catch (err) {
+          log.error('Failed to send graceful-exit message: ', err)
+        }
+      },
+    })
   } catch (err) {
     log.error('Teardown failed: ', err)
   } finally {

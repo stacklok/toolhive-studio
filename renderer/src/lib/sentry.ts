@@ -1,5 +1,14 @@
 import * as Sentry from '@sentry/electron/renderer'
 
+let cachedInstanceId: string | null = null
+
+async function getCachedInstanceId(): Promise<string> {
+  if (cachedInstanceId) return cachedInstanceId
+  const id = await window.electronAPI.getInstanceId()
+  if (id) cachedInstanceId = id
+  return id
+}
+
 export function initSentry() {
   Sentry.init({
     enabled: !!import.meta.env.VITE_SENTRY_DSN,
@@ -45,7 +54,7 @@ export function initSentry() {
       }
       if (!transaction?.contexts?.trace) return null
 
-      const instanceId = await window.electronAPI.getInstanceId()
+      const instanceId = await getCachedInstanceId()
       const trace = transaction.contexts.trace
 
       return {
