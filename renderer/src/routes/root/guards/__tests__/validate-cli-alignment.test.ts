@@ -71,4 +71,34 @@ describe('validateCliAlignment', () => {
     })
     expect(getValidationResult).toHaveBeenCalledTimes(2)
   })
+
+  it('re-checks CLI alignment when Settings invalidates cli-validation-result', async () => {
+    const queryClient = new QueryClient()
+    const getValidationResult = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'valid' })
+      .mockResolvedValueOnce({ status: 'external-cli-found' })
+    window.electronAPI.cliAlignment = {
+      ...window.electronAPI.cliAlignment,
+      getValidationResult,
+    }
+
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    // Cached on second navigation without invalidation
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    expect(getValidationResult).toHaveBeenCalledTimes(1)
+
+    await queryClient.invalidateQueries({
+      queryKey: ['cli-validation-result'],
+    })
+
+    await expect(validateCliAlignment('/', queryClient)).rejects.toMatchObject({
+      options: { to: '/cli-issue' },
+    })
+    expect(getValidationResult).toHaveBeenCalledTimes(2)
+  })
 })

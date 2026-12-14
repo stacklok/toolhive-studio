@@ -10,7 +10,7 @@ const ACTIONABLE_STATUSES = [
   'symlink-tampered',
 ]
 
-const CLI_ALIGNMENT_VALID_KEY = ['cli-alignment-valid']
+const CLI_VALIDATION_RESULT_KEY = ['cli-validation-result']
 
 /**
  * Verifies that the bundled ToolHive CLI binary is correctly symlinked and
@@ -18,30 +18,36 @@ const CLI_ALIGNMENT_VALID_KEY = ['cli-alignment-valid']
  * Redirects to /cli-issue when an actionable problem is detected
  * (external-cli-found, symlink-broken, symlink-tampered).
  * Skipped when the user is already on /cli-issue or /shutdown to avoid
- * redirect loops. Once validated as non-actionable, the result is cached
- * in the query client so subsequent navigations avoid redundant IPCs.
+ * redirect loops. Shares the `['cli-validation-result']` query entry with
+ * Settings > CLI so re-running validation in Settings invalidates this guard.
  */
 export async function validateCliAlignment(
   pathname: string,
   queryClient?: QueryClient
 ): Promise<void> {
   if (SKIP_ROUTES.includes(pathname)) return
-  if (queryClient?.getQueryData<boolean>(CLI_ALIGNMENT_VALID_KEY)) return
 
-  const validationResult =
-    await window.electronAPI.cliAlignment.getValidationResult()
+  const validationResult = queryClient
+    ? await queryClient.fetchQuery({
+        queryKey: CLI_VALIDATION_RESULT_KEY,
+        queryFn: () => window.electronAPI.cliAlignment.getValidationResult(),
+        staleTime: Infinity,
+      })
+    : await window.electronAPI.cliAlignment.getValidationResult()
 
-  if (
-    validationResult &&
-    ACTIONABLE_STATUSES.includes(validationResult.status)
-  ) {
+  if (validationResult === null) {
+    // Startup validation has not completed yet — do not cache null.
+    queryClient?.removeQueries({
+      queryKey: CLI_VALIDATION_RESULT_KEY,
+      exact: true,
+    })
+    return
+  }
+
+  if (ACTIONABLE_STATUSES.includes(validationResult.status)) {
     log.info(
       `[beforeLoad] CLI validation issue: ${validationResult.status}, redirecting to /cli-issue`
     )
     throw redirect({ to: '/cli-issue' })
-  }
-
-  if (validationResult) {
-    queryClient?.setQueryData(CLI_ALIGNMENT_VALID_KEY, true)
   }
 }

@@ -61,6 +61,7 @@ export async function handleRegistryAuthRedirect(
   const toolhiveStatus = await window.electronAPI.getToolhiveStatus()
 
   if (toolhiveStatus.processError === REGISTRY_AUTH_REQUIRED) {
+    if (!shouldRedirect(queryClient, pathname)) return
     performRedirect(queryClient, REGISTRY_AUTH_REQUIRED_TOAST_MESSAGE)
   }
 
@@ -70,6 +71,7 @@ export async function handleRegistryAuthRedirect(
   } catch (error) {
     const toastMessage = getRegistryErrorToastMessage(error)
     if (toastMessage) {
+      if (!shouldRedirect(queryClient, pathname)) return
       performRedirect(queryClient, toastMessage)
     }
   }

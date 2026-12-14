@@ -82,7 +82,7 @@ export const Route = createRootRouteWithContext<{
     log.error(error)
   },
   beforeLoad: async ({ context: { queryClient }, location }) => {
-    if (await checkUpdateInProgress(queryClient)) return
+    if (await checkUpdateInProgress()) return
     await validateCliAlignment(location.pathname, queryClient)
     await ensureToolhiveRunning(queryClient)
     await checkHealth(queryClient)
