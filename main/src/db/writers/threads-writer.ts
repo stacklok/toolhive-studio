@@ -7,7 +7,18 @@ import {
   readEnabledSkills,
 } from '../readers/chat-settings-reader'
 import type { ChatSettingsThread } from '../../chat/threads-storage'
+import type { ThreadMessage, ThreadUpdates } from '../../chat/threads/types'
 import { extractSearchText } from '../thread-search-text'
+
+export interface WriteThreadMessagesOptions {
+  /** Skip full-thread FTS5 re-tokenization during intermediate streaming snapshots. */
+  skipSearchIndex?: boolean
+  /**
+   * Fast path for streaming snapshots where historical messages are immutable
+   * and only the tail message changes (or is appended).
+   */
+  streamingTailOnly?: boolean
+}
 
 interface ExistingThreadColumns {
   agent_id: string | null
@@ -99,13 +110,25 @@ export function writeThread(thread: ChatSettingsThread): void {
             : (previous?.archived_at ?? null)
 
         db.prepare(
-          `INSERT OR REPLACE INTO threads (
+          `INSERT INTO threads (
              id, title, created_at, last_edit_timestamp,
              title_edited_by_user, starred, agent_id,
              selected_provider, selected_model,
              enabled_mcp_tools, enabled_skills, archived_at
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             created_at = excluded.created_at,
+             last_edit_timestamp = excluded.last_edit_timestamp,
+             title_edited_by_user = excluded.title_edited_by_user,
+             starred = excluded.starred,
+             agent_id = excluded.agent_id,
+             selected_provider = excluded.selected_provider,
+             selected_model = excluded.selected_model,
+             enabled_mcp_tools = excluded.enabled_mcp_tools,
+             enabled_skills = excluded.enabled_skills,
+             archived_at = excluded.archived_at`
         ).run(
           thread.id,
           thread.title ?? null,
@@ -150,6 +173,350 @@ export function writeThread(thread: ChatSettingsThread): void {
           thread.title ?? '',
           extractSearchText(thread.messages.map((m) => m.parts))
         )
+      })()
+    }
+  )
+}
+
+function serializeMessage(msg: ThreadMessage): {
+  id: string
+  role: string
+  parts: string
+  metadata: string
+} {
+  const { id, role, parts, ...rest } = msg
+  return {
+    id,
+    role,
+    parts: JSON.stringify(parts),
+    metadata: JSON.stringify(rest),
+  }
+}
+
+/**
+ * Updates only the messages of an existing thread without hydrating or
+ * re-parsing existing JSON rows. Returns false when the thread doesn't exist.
+ */
+export function writeThreadMessages(
+  threadId: string,
+  messages: ThreadMessage[],
+  options: WriteThreadMessagesOptions = {}
+): boolean {
+  if (!isDbWritable()) return true
+  return withDbSpan(
+    'DB write thread messages',
+    'db.write',
+    {
+      'db.thread_id': threadId,
+      'db.message_count': messages.length,
+    },
+    () => {
+      const db = getDb()
+      return db.transaction(() => {
+        const updated = db
+          .prepare('UPDATE threads SET last_edit_timestamp = ? WHERE id = ?')
+          .run(Date.now(), threadId)
+        if (updated.changes === 0) return false
+
+        if (options.streamingTailOnly) {
+          const existing = db
+            .prepare(
+              'SELECT id, position FROM thread_messages WHERE thread_id = ? ORDER BY position'
+            )
+            .all(threadId) as Array<{ id: string; position: number }>
+
+          let prefixLen = 0
+          const minLen = Math.min(existing.length, messages.length)
+          while (
+            prefixLen < minLen &&
+            existing[prefixLen]!.id === messages[prefixLen]!.id &&
+            existing[prefixLen]!.position === prefixLen
+          ) {
+            prefixLen++
+          }
+
+          if (
+            messages.length > 0 &&
+            existing.length === messages.length &&
+            prefixLen === messages.length
+          ) {
+            // Common mid-stream case: only the tail message content changed.
+            const tailIdx = messages.length - 1
+            const serialized = serializeMessage(messages[tailIdx]!)
+            db.prepare(
+              `UPDATE thread_messages
+               SET role = ?, parts = ?, metadata = ?
+               WHERE thread_id = ? AND position = ?`
+            ).run(
+              serialized.role,
+              serialized.parts,
+              serialized.metadata,
+              threadId,
+              tailIdx
+            )
+          } else if (
+            messages.length > 0 &&
+            existing.length === messages.length - 1 &&
+            prefixLen === existing.length
+          ) {
+            // Common first-chunk case: a single tail message was appended.
+            const tailIdx = messages.length - 1
+            const serialized = serializeMessage(messages[tailIdx]!)
+            db.prepare(
+              `INSERT INTO thread_messages (id, thread_id, role, parts, metadata, position)
+               VALUES (?, ?, ?, ?, ?, ?)`
+            ).run(
+              serialized.id,
+              threadId,
+              serialized.role,
+              serialized.parts,
+              serialized.metadata,
+              tailIdx
+            )
+          } else {
+            // Structural change (e.g. hollow-assistant healing or truncation):
+            // replace only from the first diverging position onward.
+            const startIdx =
+              prefixLen > 0 && prefixLen === messages.length
+                ? prefixLen - 1
+                : prefixLen
+            db.prepare(
+              'DELETE FROM thread_messages WHERE thread_id = ? AND position >= ?'
+            ).run(threadId, startIdx)
+            const insert = db.prepare(
+              `INSERT INTO thread_messages (id, thread_id, role, parts, metadata, position)
+               VALUES (?, ?, ?, ?, ?, ?)`
+            )
+            for (let i = startIdx; i < messages.length; i++) {
+              const serialized = serializeMessage(messages[i]!)
+              insert.run(
+                serialized.id,
+                threadId,
+                serialized.role,
+                serialized.parts,
+                serialized.metadata,
+                i
+              )
+            }
+          }
+        } else {
+          db.prepare('DELETE FROM thread_messages WHERE thread_id = ?').run(
+            threadId
+          )
+          const insert = db.prepare(
+            `INSERT INTO thread_messages (id, thread_id, role, parts, metadata, position)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          )
+          for (let i = 0; i < messages.length; i++) {
+            const serialized = serializeMessage(messages[i]!)
+            insert.run(
+              serialized.id,
+              threadId,
+              serialized.role,
+              serialized.parts,
+              serialized.metadata,
+              i
+            )
+          }
+        }
+
+        if (!options.skipSearchIndex) {
+          const row = db
+            .prepare('SELECT title FROM threads WHERE id = ?')
+            .get(threadId) as { title: string | null } | undefined
+          reindexThread(
+            db,
+            threadId,
+            row?.title ?? '',
+            extractSearchText(messages.map((m) => m.parts))
+          )
+        }
+
+        return true
+      })()
+    }
+  )
+}
+
+/**
+ * Appends a single message to an existing thread without hydrating or
+ * rewriting prior messages. Returns false when the thread doesn't exist.
+ */
+export function appendMessageToThread(
+  threadId: string,
+  message: ThreadMessage
+): boolean {
+  if (!isDbWritable()) return true
+  return withDbSpan(
+    'DB append thread message',
+    'db.write',
+    { 'db.thread_id': threadId },
+    () => {
+      const db = getDb()
+      return db.transaction(() => {
+        const updated = db
+          .prepare('UPDATE threads SET last_edit_timestamp = ? WHERE id = ?')
+          .run(Date.now(), threadId)
+        if (updated.changes === 0) return false
+
+        const posRow = db
+          .prepare(
+            'SELECT COALESCE(MAX(position), -1) + 1 AS next_pos FROM thread_messages WHERE thread_id = ?'
+          )
+          .get(threadId) as { next_pos: number }
+
+        const serialized = serializeMessage(message)
+        db.prepare(
+          `INSERT INTO thread_messages (id, thread_id, role, parts, metadata, position)
+           VALUES (?, ?, ?, ?, ?, ?)`
+        ).run(
+          serialized.id,
+          threadId,
+          serialized.role,
+          serialized.parts,
+          serialized.metadata,
+          posRow.next_pos
+        )
+
+        const addedText = extractSearchText([message.parts])
+        const existingSearch = db
+          .prepare(
+            `SELECT ts.rowid, ts.title, ts.body
+             FROM thread_search_ids tsi
+             JOIN thread_search ts ON ts.rowid = tsi.rowid
+             WHERE tsi.thread_id = ?`
+          )
+          .get(threadId) as
+          { rowid: number; title: string; body: string } | undefined
+
+        if (existingSearch) {
+          if (addedText) {
+            const nextBody = existingSearch.body
+              ? `${existingSearch.body}\n${addedText}`
+              : addedText
+            reindexThread(db, threadId, existingSearch.title, nextBody)
+          }
+        } else {
+          const row = db
+            .prepare('SELECT title FROM threads WHERE id = ?')
+            .get(threadId) as { title: string | null } | undefined
+          const allParts = db
+            .prepare(
+              'SELECT parts FROM thread_messages WHERE thread_id = ? ORDER BY position'
+            )
+            .all(threadId) as Array<{ parts: string }>
+          reindexThread(
+            db,
+            threadId,
+            row?.title ?? '',
+            extractSearchText(allParts.map((m) => JSON.parse(m.parts)))
+          )
+        }
+
+        return true
+      })()
+    }
+  )
+}
+
+/**
+ * Updates thread metadata columns directly without reading or rewriting
+ * `thread_messages`. Returns false when the thread doesn't exist.
+ */
+export function writeThreadMetadata(
+  threadId: string,
+  updates: Omit<ThreadUpdates, 'messages'>
+): boolean {
+  if (!isDbWritable()) return true
+  return withDbSpan(
+    'DB write thread metadata',
+    'db.write',
+    { 'db.thread_id': threadId },
+    () => {
+      const db = getDb()
+      return db.transaction(() => {
+        const setClauses: string[] = ['last_edit_timestamp = ?']
+        const params: unknown[] = [updates.lastEditTimestamp ?? Date.now()]
+
+        if (updates.title !== undefined) {
+          setClauses.push('title = ?')
+          params.push(updates.title ?? null)
+        }
+        if (updates.titleEditedByUser !== undefined) {
+          setClauses.push('title_edited_by_user = ?')
+          params.push(updates.titleEditedByUser ? 1 : 0)
+        }
+        if (updates.starred !== undefined) {
+          setClauses.push('starred = ?')
+          params.push(updates.starred ? 1 : 0)
+        }
+        if (updates.archivedAt !== undefined) {
+          setClauses.push('archived_at = ?')
+          params.push(updates.archivedAt)
+        }
+        if (updates.agentId !== undefined) {
+          setClauses.push('agent_id = ?')
+          params.push(updates.agentId)
+        }
+        if (updates.selectedProvider !== undefined) {
+          setClauses.push('selected_provider = ?')
+          params.push(updates.selectedProvider)
+        }
+        if (updates.selectedModel !== undefined) {
+          setClauses.push('selected_model = ?')
+          params.push(updates.selectedModel)
+        }
+        if (updates.enabledMcpTools !== undefined) {
+          setClauses.push('enabled_mcp_tools = ?')
+          params.push(
+            updates.enabledMcpTools === null
+              ? null
+              : JSON.stringify(updates.enabledMcpTools)
+          )
+        }
+        if (updates.enabledSkills !== undefined) {
+          setClauses.push('enabled_skills = ?')
+          params.push(
+            updates.enabledSkills === null
+              ? null
+              : JSON.stringify(updates.enabledSkills)
+          )
+        }
+
+        params.push(threadId)
+        const result = db
+          .prepare(`UPDATE threads SET ${setClauses.join(', ')} WHERE id = ?`)
+          .run(...params)
+        if (result.changes === 0) return false
+
+        if (updates.title !== undefined) {
+          const nextTitle = updates.title ?? ''
+          const existingSearch = db
+            .prepare(
+              `SELECT ts.body
+               FROM thread_search_ids tsi
+               JOIN thread_search ts ON ts.rowid = tsi.rowid
+               WHERE tsi.thread_id = ?`
+            )
+            .get(threadId) as { body: string } | undefined
+          if (existingSearch) {
+            reindexThread(db, threadId, nextTitle, existingSearch.body)
+          } else {
+            const allParts = db
+              .prepare(
+                'SELECT parts FROM thread_messages WHERE thread_id = ? ORDER BY position'
+              )
+              .all(threadId) as Array<{ parts: string }>
+            reindexThread(
+              db,
+              threadId,
+              nextTitle,
+              extractSearchText(allParts.map((m) => JSON.parse(m.parts)))
+            )
+          }
+        }
+
+        return true
       })()
     }
   )

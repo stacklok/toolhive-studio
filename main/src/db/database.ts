@@ -14,7 +14,10 @@ export function getDb(): Database.Database {
       log.info({ dbPath })
       db = new Database(dbPath)
       db.pragma('journal_mode = WAL')
+      db.pragma('synchronous = NORMAL')
       db.pragma('foreign_keys = ON')
+      db.pragma('busy_timeout = 5000')
+      db.pragma('temp_store = MEMORY')
       log.info(`[DB] Opened database at ${dbPath}`)
     })
   }

@@ -48,7 +48,7 @@ const makeStreamRegistryService = Effect.gen(function* () {
           })
 
           yield* Effect.addFinalizer(() =>
-            Effect.sync(() => flushPersist(stream))
+            Effect.sync(() => flushPersist(stream, { final: true }))
           )
 
           const fiber = yield* Effect.forkScoped(

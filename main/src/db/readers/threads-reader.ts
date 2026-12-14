@@ -86,6 +86,19 @@ function hydrateThread(row: DbThread): ChatSettingsThread {
   }
 }
 
+export function threadExists(threadId: string): boolean {
+  return withDbSpan(
+    'DB thread exists',
+    'db.read',
+    { 'db.thread_id': threadId },
+    () => {
+      const db = getDb()
+      const row = db.prepare('SELECT 1 FROM threads WHERE id = ?').get(threadId)
+      return row !== undefined
+    }
+  )
+}
+
 export function readThread(threadId: string): ChatSettingsThread | null {
   return withDbSpan(
     'DB read thread',

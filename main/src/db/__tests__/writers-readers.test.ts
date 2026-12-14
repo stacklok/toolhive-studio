@@ -56,12 +56,16 @@ import {
 } from '../readers/chat-settings-reader'
 import {
   writeThread,
+  writeThreadMessages,
+  writeThreadMetadata,
+  appendMessageToThread,
   deleteThreadFromDb,
   clearAllThreadsFromDb,
   writeActiveThread,
   writeThreadArchived,
 } from '../writers/threads-writer'
 import {
+  threadExists,
   readThread,
   readThreadSummaries,
   readThreadSummary,
@@ -693,5 +697,158 @@ describe('mcp app ui metadata writer/reader', () => {
     })
     clearAllMcpAppUiMetadata()
     expect(readAllMcpAppUiMetadata()).toEqual({})
+  })
+})
+
+describe('incremental thread writers and existence check', () => {
+  it('threadExists checks existence without reading messages', () => {
+    expect(threadExists('missing')).toBe(false)
+    writeThread({
+      id: 't1',
+      title: 'Initial',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+    expect(threadExists('t1')).toBe(true)
+  })
+
+  it('writeThread updates in place without nulling active_thread via FK cascade', () => {
+    writeThread({
+      id: 't1',
+      title: 'Initial',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+    writeActiveThread('t1')
+    expect(readActiveThreadId()).toBe('t1')
+
+    writeThread({
+      id: 't1',
+      title: 'Updated',
+      messages: [],
+      createdAt: 100,
+      lastEditTimestamp: 200,
+    })
+    expect(readActiveThreadId()).toBe('t1')
+  })
+
+  it('writeThreadMessages updates tail incrementally and supports deferred FTS indexing', () => {
+    writeThread({
+      id: 't1',
+      title: 'Chat',
+      messages: [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    // Append streaming assistant message with deferred search index
+    expect(
+      writeThreadMessages(
+        't1',
+        [
+          { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+          {
+            id: 'a1',
+            role: 'assistant',
+            parts: [{ type: 'text', text: 'streaming token' }],
+          },
+        ],
+        { skipSearchIndex: true, streamingTailOnly: true }
+      )
+    ).toBe(true)
+
+    expect(searchThreads('streaming')).toEqual([])
+
+    // Update streaming assistant tail in place and finalize search index
+    expect(
+      writeThreadMessages(
+        't1',
+        [
+          { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+          {
+            id: 'a1',
+            role: 'assistant',
+            parts: [{ type: 'text', text: 'streaming complete answer' }],
+          },
+        ],
+        { skipSearchIndex: false, streamingTailOnly: true }
+      )
+    ).toBe(true)
+
+    const loaded = readThread('t1')
+    expect(loaded?.messages).toHaveLength(2)
+    expect(loaded?.messages[1]?.parts).toEqual([
+      { type: 'text', text: 'streaming complete answer' },
+    ])
+    expect(searchThreads('complete').map((r) => r.id)).toEqual(['t1'])
+    expect(writeThreadMessages('nonexistent', [])).toBe(false)
+  })
+
+  it('writeThreadMetadata updates columns and FTS title without rewriting messages', () => {
+    writeThread({
+      id: 't1',
+      title: 'Old Title',
+      messages: [
+        {
+          id: 'u1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'important body keyword' }],
+        },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    expect(
+      writeThreadMetadata('t1', {
+        title: 'Renamed Title',
+        starred: true,
+        titleEditedByUser: true,
+      })
+    ).toBe(true)
+
+    const loaded = readThread('t1')
+    expect(loaded?.title).toBe('Renamed Title')
+    expect(loaded?.starred).toBe(true)
+    expect(loaded?.titleEditedByUser).toBe(true)
+    expect(loaded?.messages).toHaveLength(1)
+    expect(searchThreads('Renamed').map((r) => r.id)).toEqual(['t1'])
+    expect(searchThreads('important').map((r) => r.id)).toEqual(['t1'])
+    expect(writeThreadMetadata('missing', { starred: true })).toBe(false)
+  })
+
+  it('appendMessageToThread appends a single message and updates FTS', () => {
+    writeThread({
+      id: 't1',
+      title: 'Append Test',
+      messages: [
+        { id: 'u1', role: 'user', parts: [{ type: 'text', text: 'first' }] },
+      ],
+      createdAt: 100,
+      lastEditTimestamp: 100,
+    })
+
+    expect(
+      appendMessageToThread('t1', {
+        id: 'a1',
+        role: 'assistant',
+        parts: [{ type: 'text', text: 'second appended response' }],
+      })
+    ).toBe(true)
+
+    const loaded = readThread('t1')
+    expect(loaded?.messages.map((m) => m.id)).toEqual(['u1', 'a1'])
+    expect(searchThreads('appended').map((r) => r.id)).toEqual(['t1'])
+    expect(
+      appendMessageToThread('missing', {
+        id: 'x',
+        role: 'user',
+        parts: [],
+      })
+    ).toBe(false)
   })
 })

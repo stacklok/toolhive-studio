@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import type { AsyncIterableStream, InferUIMessageChunk } from 'ai'
+import type { WriteThreadMessagesOptions } from '../../db/writers/threads-writer'
 import type { ChatUIMessage } from '../types'
 import type { ThreadMessage } from '../threads/types'
 
@@ -63,6 +64,11 @@ export interface ActiveStream {
   persistTimer: NodeJS.Timeout | null
   /** Whether the latest snapshot has been written to disk. */
   pendingWrite: boolean
+  /**
+   * True when an intermediate streaming flush skipped FTS5 re-indexing;
+   * cleared when the final stream flush updates the search index.
+   */
+  searchIndexDirty?: boolean
   /** AbortController used to cancel the upstream LLM call. */
   abortController: AbortController
   status: 'streaming' | 'finished' | 'error'
@@ -87,7 +93,8 @@ export interface ActiveStream {
 
 export type PersistMessagesSync = (
   chatId: string,
-  messages: ThreadMessage[]
+  messages: ThreadMessage[],
+  options?: WriteThreadMessagesOptions
 ) => { success: boolean; error?: string }
 
 /** Runtime-owned registry state (initialized by StreamRegistryService). */
