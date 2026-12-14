@@ -204,10 +204,15 @@ export async function startConfiguredLlmProxyIfNeeded(
   return result
 }
 
-export async function fetchGatewayModels(
+async function fetchGatewayModelsWithReachability(
   baseURL: string,
   options?: { timeoutMs?: number }
-): Promise<{ models: string[]; authRequired: boolean; error?: string }> {
+): Promise<{
+  models: string[]
+  authRequired: boolean
+  error?: string
+  reachable: boolean
+}> {
   try {
     const response = await gatewayFetch(`${baseURL}/models`, {
       headers: {
@@ -220,7 +225,7 @@ export async function fetchGatewayModels(
     const bodyText = await response.text()
 
     if (isAuthenticationRequiredResponse(response, bodyText)) {
-      return { models: [], authRequired: true }
+      return { models: [], authRequired: true, reachable: true }
     }
 
     if (!response.ok) {
@@ -228,6 +233,7 @@ export async function fetchGatewayModels(
         models: lastKnownModels,
         authRequired: false,
         error: `Gateway model list failed: ${response.status} ${bodyText.slice(0, 200)}`,
+        reachable: true,
       }
     }
 
@@ -244,18 +250,31 @@ export async function fetchGatewayModels(
       lastKnownModels = []
     }
 
-    return { models, authRequired: false }
+    return { models, authRequired: false, reachable: true }
   } catch (error) {
     return {
       models: lastKnownModels,
       authRequired: false,
       error: error instanceof Error ? error.message : String(error),
+      reachable: false,
     }
   }
 }
 
+export async function fetchGatewayModels(
+  baseURL: string,
+  options?: { timeoutMs?: number }
+): Promise<{ models: string[]; authRequired: boolean; error?: string }> {
+  const { models, authRequired, error } =
+    await fetchGatewayModelsWithReachability(baseURL, options)
+  return error !== undefined
+    ? { models, authRequired, error }
+    : { models, authRequired }
+}
+
 export async function warmupGatewayAuth(
-  deps: ThvCliDeps = { binPath: '', spawnThv: spawnThvProcess }
+  deps: ThvCliDeps = { binPath: '', spawnThv: spawnThvProcess },
+  options?: { skipEnsure?: boolean }
 ): Promise<{
   ready: boolean
   authState:
@@ -273,29 +292,41 @@ export async function warmupGatewayAuth(
     }
   }
 
-  const ensure = await ensureProxyStarted(deps)
-  if (ensure.error && !ensure.alreadyRunning && !ensure.started) {
-    return {
-      ready: false,
-      authState: 'error',
-      modelCount: 0,
-      error: ensure.error,
+  let ensureError: string | undefined
+  if (!options?.skipEnsure) {
+    const ensure = await ensureProxyStarted(deps)
+    if (ensure.error && !ensure.alreadyRunning && !ensure.started) {
+      return {
+        ready: false,
+        authState: 'error',
+        modelCount: 0,
+        error: ensure.error,
+      }
+    }
+    ensureError = ensure.error
+    if (!ensure.alreadyRunning && ensure.error) {
+      return {
+        ready: false,
+        authState: 'proxy_stopped',
+        modelCount: 0,
+        error: ensure.error,
+      }
     }
   }
 
   const baseURL = buildLoopbackBaseURL(effectiveListenPort(config))
-  if (!(await isProxyReachable(baseURL))) {
+  const listing = await fetchGatewayModelsWithReachability(baseURL, {
+    timeoutMs: MODELS_AUTH_TIMEOUT_MS,
+  })
+  if (!listing.reachable) {
     return {
       ready: false,
       authState: 'proxy_stopped',
       modelCount: 0,
-      error: ensure.error ?? 'LLM proxy is not running',
+      error: ensureError ?? 'LLM proxy is not running',
     }
   }
 
-  const listing = await fetchGatewayModels(baseURL, {
-    timeoutMs: MODELS_AUTH_TIMEOUT_MS,
-  })
   if (listing.authRequired) {
     return {
       ready: false,
@@ -346,14 +377,14 @@ export async function getGatewayStatus(
 
   const listenPort = effectiveListenPort(config)
   const baseURL = buildLoopbackBaseURL(listenPort)
-  const proxyRunning = await isProxyReachable(baseURL)
+  const listing = await fetchGatewayModelsWithReachability(baseURL)
+  const proxyRunning = listing.reachable
 
   let authState: LlmGatewayAuthState = 'proxy_stopped'
   let modelCount = lastKnownModels.length
   let error: string | null = null
 
   if (proxyRunning) {
-    const listing = await fetchGatewayModels(baseURL)
     if (listing.authRequired) {
       authState = 'authenticating'
       error =

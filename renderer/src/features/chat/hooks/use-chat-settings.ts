@@ -192,6 +192,7 @@ function useAllProvidersWithSettings() {
 
       return providersWithSettings
     },
+    staleTime: 60_000,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
   })

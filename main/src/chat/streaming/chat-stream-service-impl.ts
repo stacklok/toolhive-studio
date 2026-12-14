@@ -87,7 +87,9 @@ export async function handleChatStreamRealtime(
               deps.agents.resolveAgentForThread(request.chatId)
             )
 
-        const mcpSession = await Effect.runPromise(
+        // Run MCP tool discovery and agent-specific built-in tool setup in
+        // parallel instead of sequentially blocking TTFT.
+        const mcpPromise = Effect.runPromise(
           deps.mcp.createMcpTools(request.chatId, {
             sanitizeSchemas: requiresGeminiSchemaCompat(
               request.provider,
@@ -95,20 +97,31 @@ export async function handleChatStreamRealtime(
             ),
           })
         )
+        const builtinPromise = createBuiltinAgentTools(
+          agentConfig.builtinToolsKey ?? null,
+          { threadId: request.chatId }
+        )
 
-        let builtinToolsHandle: Awaited<
-          ReturnType<typeof createBuiltinAgentTools>
-        > | null = null
+        const [mcpResult, builtinResult] = await Promise.allSettled([
+          mcpPromise,
+          builtinPromise,
+        ])
+        if (mcpResult.status === 'rejected') {
+          if (builtinResult.status === 'fulfilled') {
+            await builtinResult.value.cleanup()
+          }
+          throw mcpResult.reason
+        }
+        if (builtinResult.status === 'rejected') {
+          await mcpResult.value.close()
+          throw builtinResult.reason
+        }
+
+        const mcpSession = mcpResult.value
+        const builtinToolsHandle = builtinResult.value
 
         try {
           const { tools: mcpTools, enabledTools } = mcpSession
-
-          // Agent-specific built-in tools (e.g. Skills Builder, Skill Tester).
-          // Pass the threadId so per-thread skill enablement is honoured.
-          builtinToolsHandle = await createBuiltinAgentTools(
-            agentConfig.builtinToolsKey ?? null,
-            { threadId: request.chatId }
-          )
           const builtinTools = builtinToolsHandle.tools
 
           const combinedTools = {

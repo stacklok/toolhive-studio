@@ -314,11 +314,14 @@ export function ChatInterface({
             </div>
           )}
 
-          {/* Provider Settings Modal */}
-          <DialogProviderSettings
-            isOpen={isSettingsOpen}
-            onOpenChange={setIsSettingsOpen}
-          />
+          {/* Provider Settings Modal — mounted only when open to avoid
+              running duplicate provider discovery hooks while closed */}
+          {isSettingsOpen ? (
+            <DialogProviderSettings
+              isOpen={isSettingsOpen}
+              onOpenChange={setIsSettingsOpen}
+            />
+          ) : null}
         </div>
       </ChatComposerProvider>
     </div>
