@@ -41,5 +41,7 @@ export async function validateCliAlignment(
     throw redirect({ to: '/cli-issue' })
   }
 
-  queryClient?.setQueryData(CLI_ALIGNMENT_VALID_KEY, true)
+  if (validationResult) {
+    queryClient?.setQueryData(CLI_ALIGNMENT_VALID_KEY, true)
+  }
 }

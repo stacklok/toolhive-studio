@@ -27,8 +27,8 @@ import { client } from '@common/api/generated/client.gen'
 import * as Sentry from '@sentry/electron/renderer'
 import log from 'electron-log/renderer'
 
-const HEALTH_CHECK_STALE_TIME_MS = 30_000
-const HEALTH_CHECK_GC_TIME_MS = 5 * 60_000
+const HEALTH_CHECK_STALE_TIME_MS = 5_000
+const HEALTH_CHECK_GC_TIME_MS = 60_000
 
 /**
  * Calls GET /health to verify the backend API is responsive.

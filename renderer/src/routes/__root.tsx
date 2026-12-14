@@ -29,6 +29,7 @@ import { validateCliAlignment } from './root/guards/validate-cli-alignment'
 import {
   ensureToolhiveRunning,
   TOOLHIVE_RUNNING_QUERY_KEY,
+  TOOLHIVE_RUNNING_STALE_TIME_MS,
 } from './root/guards/ensure-toolhive-running'
 import { handleRegistryAuthRedirect } from './root/guards/handle-registry-auth-redirect'
 import { checkHealth } from './root/guards/check-health'
@@ -88,11 +89,15 @@ export const Route = createRootRouteWithContext<{
     await handleRegistryAuthRedirect(queryClient, location.pathname)
   },
   loader: async ({ context: { queryClient } }) => {
-    const cachedRunning = queryClient.getQueryData<boolean>(
+    const cachedState = queryClient.getQueryState<boolean>(
       TOOLHIVE_RUNNING_QUERY_KEY
     )
-    const isRunning =
-      cachedRunning ?? (await window.electronAPI.isToolhiveRunning())
+    const hasFreshRunningState =
+      cachedState?.data !== undefined &&
+      Date.now() - cachedState.dataUpdatedAt < TOOLHIVE_RUNNING_STALE_TIME_MS
+    const isRunning = hasFreshRunningState
+      ? cachedState.data
+      : await window.electronAPI.isToolhiveRunning()
     if (!isRunning) return
     await setupSecretProvider(queryClient)
   },

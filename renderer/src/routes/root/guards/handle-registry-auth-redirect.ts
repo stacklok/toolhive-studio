@@ -9,8 +9,8 @@ import {
 } from '@/common/components/settings/registry/registry-errors-message'
 
 const REGISTRY_AUTH_REDIRECTED_KEY = ['registry-auth-redirected']
-const REGISTRY_AUTH_CHECKED_KEY = ['registry-auth-checked']
-const REGISTRY_AUTH_STALE_TIME_MS = 60_000
+export const REGISTRY_AUTH_CHECKED_KEY = ['registry-auth-checked']
+const REGISTRY_AUTH_STALE_TIME_MS = 15_000
 export const REGISTRY_PENDING_TOAST_KEY = ['registry-pending-toast']
 
 function shouldRedirect(queryClient: QueryClient, pathname: string): boolean {

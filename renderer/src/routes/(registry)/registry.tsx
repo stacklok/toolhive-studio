@@ -17,6 +17,7 @@ export const Route = createFileRoute('/(registry)/registry')({
         throwOnError: true,
       }),
       staleTime: REGISTRY_LOADER_STALE_TIME_MS,
+      revalidateIfStale: true,
     })
     const registryPromise = queryClient.ensureQueryData({
       ...getApiV1BetaRegistryByNameOptions({
@@ -24,6 +25,7 @@ export const Route = createFileRoute('/(registry)/registry')({
         throwOnError: true,
       }),
       staleTime: REGISTRY_LOADER_STALE_TIME_MS,
+      revalidateIfStale: true,
     })
     return Promise.all([serversPromise, registryPromise])
   },

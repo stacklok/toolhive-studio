@@ -15,6 +15,7 @@ import {
   putApiV1BetaRegistryByName,
 } from '@common/api/generated/sdk.gen'
 import { useToastMutation } from '@/common/hooks/use-toast-mutation'
+import { REGISTRY_AUTH_CHECKED_KEY } from '@/routes/root/guards/handle-registry-auth-redirect'
 import type { RegistryFormData } from './schema'
 import { mapFormTypeToResponseType, REGISTRY_FORM_TYPE } from './utils'
 import { delay } from '@utils/delay'
@@ -136,6 +137,10 @@ export function useRegistryUpdateMutation() {
           queryKey: getApiV1BetaRegistryQueryKey(),
         })
       }
+
+      queryClient.removeQueries({
+        queryKey: REGISTRY_AUTH_CHECKED_KEY,
+      })
 
       queryClient.removeQueries({
         queryKey: getApiV1BetaRegistryByNameServersQueryKey({
