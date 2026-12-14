@@ -140,10 +140,19 @@ export function useRegistryUpdateMutation() {
       const body = buildRegistryBody(data, auth)
 
       await delay(300)
-      await putRegistry(body, type)
-      // The backend persists the registry change before login completes, so
-      // evict cached registry auth/info/servers immediately even if login fails.
-      clearRegistryCaches(queryClient)
+      try {
+        await putRegistry(body, type)
+      } catch (error) {
+        await queryClient.invalidateQueries({
+          queryKey: getApiV1BetaRegistryQueryKey(),
+        })
+        throw error
+      } finally {
+        // The backend may persist a partial registry update before PUT
+        // validation or subsequent login fails, so always evict cached
+        // registry auth/info/servers.
+        clearRegistryCaches(queryClient)
+      }
 
       if (auth) {
         await authenticateWithRegistry(queryClient)

@@ -277,7 +277,9 @@ describe('useRegistryUpdateMutation', () => {
             { status: 400, headers: { 'Content-Type': 'text/plain' } }
           )
       )
-      const { Wrapper } = createWrapper()
+      const { queryClient, Wrapper } = createWrapper()
+      const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+      const removeSpy = vi.spyOn(queryClient, 'removeQueries')
 
       const { result } = renderHook(() => useRegistryUpdateMutation(), {
         wrapper: Wrapper,
@@ -291,6 +293,23 @@ describe('useRegistryUpdateMutation', () => {
           } as RegistryFormData)
         )
       ).rejects.toThrow(REGISTRY_AUTH_FIELDS_REQUIRED_TOAST)
+
+      expect(invalidateSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryQueryKey(),
+      })
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: REGISTRY_AUTH_CHECKED_KEY,
+      })
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryByNameQueryKey({
+          path: { name: 'default' },
+        }),
+      })
+      expect(removeSpy).toHaveBeenCalledWith({
+        queryKey: getApiV1BetaRegistryByNameServersQueryKey({
+          path: { name: 'default' },
+        }),
+      })
     })
 
     it('rethrows the original string error when api_url PUT fails with a non-matching message', async () => {
