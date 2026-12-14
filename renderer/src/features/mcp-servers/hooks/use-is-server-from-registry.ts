@@ -92,7 +92,11 @@ export function useIsServerFromRegistry(
   workloadHint?: ServerWorkloadHint
 ) {
   const hasInlineContainerImage = Boolean(
-    workloadHint && !workloadHint.remote && workloadHint.image
+    workloadHint &&
+    !workloadHint.remote &&
+    workloadHint.image &&
+    workloadHint.image !== 'remote' &&
+    !workloadHint.image.startsWith('remote ')
   )
   const { data: fetchedWorkload } = useQuery({
     ...getApiV1BetaWorkloadsByNameOptions({

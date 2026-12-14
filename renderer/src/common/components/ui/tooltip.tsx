@@ -64,6 +64,18 @@ function Tooltip({
     [onlyWhenTruncated, onOpenChange]
   )
 
+  React.useEffect(() => {
+    if (!onlyWhenTruncated || !internalOpen) return
+    const handleResize = () => {
+      if (!isElementTruncated(triggerRef.current)) {
+        setInternalOpen(false)
+        onOpenChange?.(false)
+      }
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [onlyWhenTruncated, internalOpen, onOpenChange])
+
   const resolvedOpen = onlyWhenTruncated ? internalOpen : open
   const resolvedOnOpenChange = onlyWhenTruncated
     ? handleOpenChange

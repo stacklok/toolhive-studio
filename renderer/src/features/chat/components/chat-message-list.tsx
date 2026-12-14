@@ -47,7 +47,7 @@ export function ChatMessageList({
           <FlatMessageRow
             key={message.id}
             message={message}
-            status={status}
+            status={index === messages.length - 1 ? status : 'ready'}
             toolUiMetadata={toolUiMetadata}
             index={index}
           />
