@@ -132,7 +132,7 @@
     "@radix-ui/react-tabs": "^1.2.4",
     "@radix-ui/react-tooltip": "^1.4.4",
     "@sentry/electron": "^8.5.0",
-    "@sentry/vite-plugin": "^11.23.0",
+    "@sentry/vite-plugin": "^11.27.0",
     "@streamdown/cjk": "^1.0.5",
     "@streamdown/code": "^2.0.1",
     "@streamdown/mermaid": "^1.0.4",
