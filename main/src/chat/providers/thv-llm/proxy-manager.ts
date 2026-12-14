@@ -354,7 +354,7 @@ export async function warmupGatewayAuth(
     }
   }
 
-  if (listing.error && listing.models.length === 0) {
+  if (listing.error !== undefined) {
     return {
       ready: false,
       authState: 'error',
@@ -368,9 +368,7 @@ export async function warmupGatewayAuth(
     authState: listing.models.length > 0 ? 'ready' : 'error',
     modelCount: listing.models.length,
     error:
-      listing.models.length === 0
-        ? 'Gateway returned no models'
-        : listing.error,
+      listing.models.length === 0 ? 'Gateway returned no models' : undefined,
   }
 }
 
@@ -408,7 +406,7 @@ export async function getGatewayStatus(
       authState = 'authenticating'
       error =
         'Sign in required. Start the proxy and complete OIDC login in your browser.'
-    } else if (listing.error && listing.models.length === 0) {
+    } else if (listing.error !== undefined) {
       authState = 'error'
       error = listing.error
     } else if (listing.models.length > 0) {
@@ -416,7 +414,8 @@ export async function getGatewayStatus(
       modelCount = listing.models.length
     } else {
       authState = 'error'
-      error = listing.error ?? 'Gateway returned no models'
+      modelCount = 0
+      error = 'Gateway returned no models'
     }
   }
 
