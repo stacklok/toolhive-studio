@@ -27,7 +27,7 @@ export async function pollWindowReady(
   }
   if (Date.now() >= deadline) {
     log.warn('Timed out waiting for window to become ready')
-    return
+    throw new Error('Timed out waiting for window to become ready')
   }
 
   await delay(50)
