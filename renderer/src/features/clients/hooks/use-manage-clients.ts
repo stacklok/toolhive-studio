@@ -78,9 +78,11 @@ export function useManageClients(
         staleTime: DISCOVERY_CLIENTS_STALE_TIME_MS,
       }),
     ])
+    const targetGroupName = groupName
     const clients = buildInstalledClients(freshDiscovery)
     const values = buildDefaultValues(clients, freshGroups)
     return {
+      groupName: targetGroupName,
       installedClients: clients,
       defaultValues: values,
     }
@@ -192,10 +194,12 @@ export function useManageClients(
   const reconcileGroupClients = async (
     desiredValues: Record<string, boolean>,
     snapshot?: {
+      groupName?: string
       installedClients: typeof installedClients
       defaultValues: Record<string, boolean>
     }
   ) => {
+    const targetGroupName = snapshot?.groupName ?? groupName
     const clientsList = snapshot?.installedClients ?? installedClients
     const originalValues = snapshot?.defaultValues ?? defaultValues
     const changes = clientsList.reduce(
@@ -227,13 +231,13 @@ export function useManageClients(
       const fieldName = getClientFieldName(clientType)
       const isEnabled = desiredValues[fieldName]
       if (isEnabled) {
-        await addClientToGroup(clientType, groupName, {
+        await addClientToGroup(clientType, targetGroupName, {
           installedClients: clientsList,
           availableClients,
         })
         addedCount++
       } else {
-        await removeClientFromGroup(clientType, groupName, {
+        await removeClientFromGroup(clientType, targetGroupName, {
           installedClients: clientsList,
         })
         removedCount++
@@ -243,7 +247,7 @@ export function useManageClients(
     const changesCount = addedCount + removedCount
     if (changesCount > 0) {
       trackEvent('Group clients updated', {
-        is_default_group: String(groupName === 'default'),
+        is_default_group: String(targetGroupName === 'default'),
         changes_count: changesCount,
         added_count: addedCount,
         removed_count: removedCount,

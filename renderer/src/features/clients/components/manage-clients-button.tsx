@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { usePrompt } from '@/common/hooks/use-prompt'
 import type { UseFormReturn } from 'react-hook-form'
 import { Label } from '@/common/components/ui/label'
@@ -24,6 +26,19 @@ export function ManageClientsButton({
   className,
 }: ManageClientsButtonProps) {
   const promptForm = usePrompt()
+  const [loadingGroup, setLoadingGroup] = useState<string | null>(null)
+  const isLoadingSnapshot = loadingGroup === groupName
+  const requestIdRef = useRef(0)
+  const activeGroupRef = useRef<string | null>(groupName)
+
+  useEffect(() => {
+    activeGroupRef.current = groupName
+    requestIdRef.current += 1
+    return () => {
+      activeGroupRef.current = null
+      requestIdRef.current += 1
+    }
+  }, [groupName])
 
   const { loadClientsSnapshot, reconcileGroupClients, getClientFieldName } =
     useManageClients(groupName, { enabled: false })
@@ -42,14 +57,35 @@ export function ManageClientsButton({
   })
 
   const handleManageClients = async () => {
-    const snapshot = await loadClientsSnapshot()
+    const requestId = ++requestIdRef.current
+    setLoadingGroup(groupName)
+
+    let snapshot: Awaited<ReturnType<typeof loadClientsSnapshot>>
+    try {
+      snapshot = await loadClientsSnapshot()
+    } catch {
+      if (requestIdRef.current === requestId) {
+        setLoadingGroup(null)
+        toast.error('Failed to load clients')
+      }
+      return
+    }
+
+    if (
+      requestIdRef.current !== requestId ||
+      activeGroupRef.current !== snapshot.groupName
+    ) {
+      return
+    }
+    setLoadingGroup(null)
+
     const { installedClients, defaultValues } = snapshot
 
     const registeredClientsCount =
       Object.values(defaultValues).filter(Boolean).length
 
     trackEvent('Manage clients opened', {
-      is_default_group: String(groupName === 'default'),
+      is_default_group: String(snapshot.groupName === 'default'),
       installed_clients_count: installedClients.length,
       registered_clients_count: registeredClientsCount,
     })
@@ -112,6 +148,7 @@ export function ManageClientsButton({
     <Button
       variant={variant}
       onClick={handleManageClients}
+      disabled={isLoadingSnapshot}
       className={cn('rounded-full', className)}
     >
       <Code className="mr-2 size-4" />

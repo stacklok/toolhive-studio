@@ -66,14 +66,33 @@ function Tooltip({
 
   React.useEffect(() => {
     if (!onlyWhenTruncated || !internalOpen) return
-    const handleResize = () => {
+    const checkAndCloseIfNotTruncated = () => {
       if (!isElementTruncated(triggerRef.current)) {
         setInternalOpen(false)
         onOpenChange?.(false)
       }
     }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
+    window.addEventListener('resize', checkAndCloseIfNotTruncated)
+    const node = triggerRef.current
+    const mutationObserver =
+      node && typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(checkAndCloseIfNotTruncated)
+        : null
+    mutationObserver?.observe(node!, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+    const resizeObserver =
+      node && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(checkAndCloseIfNotTruncated)
+        : null
+    if (node) resizeObserver?.observe(node)
+    return () => {
+      window.removeEventListener('resize', checkAndCloseIfNotTruncated)
+      mutationObserver?.disconnect()
+      resizeObserver?.disconnect()
+    }
   }, [onlyWhenTruncated, internalOpen, onOpenChange])
 
   const resolvedOpen = onlyWhenTruncated ? internalOpen : open

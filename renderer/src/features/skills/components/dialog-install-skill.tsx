@@ -216,6 +216,7 @@ export function DialogInstallSkill({
   const { dirtyFields } = useFormState({ control: form.control })
 
   function handleClose() {
+    if (isPending) return
     trackEvent('Skills: install dialog cancelled')
     form.reset()
     setSubmitError(null)

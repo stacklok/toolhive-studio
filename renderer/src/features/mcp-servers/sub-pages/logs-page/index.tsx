@@ -1,6 +1,6 @@
 import { useParams, useSearch } from '@tanstack/react-router'
 import { Button } from '@/common/components/ui/button'
-import { ChevronLeft } from 'lucide-react'
+import { ChevronLeft, Copy } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -11,6 +11,7 @@ import {
 import { RefreshButton } from '@/common/components/refresh-button'
 import { LinkViewTransition } from '@/common/components/link-view-transition'
 import { InputSearch } from '@/common/components/ui/input-search'
+import { useCopyToClipboard } from '@/common/hooks/use-copy-to-clipboard'
 import { createHighlightRegex, highlight } from './search'
 import { Skeleton } from '@/common/components/ui/skeleton'
 
@@ -64,6 +65,7 @@ export function LogsPage() {
   })
   const [search, setSearch] = useState('')
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const { copy } = useCopyToClipboard()
   const { data: logs, refetch, isFetching, isLoading } = useLogs()
   const isLoadingState = isLoading || isFetching
 
@@ -90,6 +92,8 @@ export function LogsPage() {
     count: shouldVirtualize ? filteredLogs.length : 0,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => LOG_LINE_HEIGHT_PX,
+    measureElement: (el) =>
+      el.getBoundingClientRect().height || LOG_LINE_HEIGHT_PX,
     overscan: 20,
     initialRect: { width: 800, height: 600 },
     useFlushSync: false,
@@ -118,7 +122,18 @@ export function LogsPage() {
             aria-label="Search log"
           />
 
-          <RefreshButton refresh={refetch} aria-label="Refresh" />
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => copy(filteredLogs.join('\n'))}
+              disabled={filteredLogs.length === 0}
+              aria-label="Copy logs"
+            >
+              <Copy className="size-4" />
+              Copy logs
+            </Button>
+            <RefreshButton refresh={refetch} aria-label="Refresh" />
+          </div>
         </div>
       </div>
       <div
