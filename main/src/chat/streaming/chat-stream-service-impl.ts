@@ -108,12 +108,26 @@ export async function handleChatStreamRealtime(
         ])
         if (mcpResult.status === 'rejected') {
           if (builtinResult.status === 'fulfilled') {
-            await builtinResult.value.cleanup()
+            try {
+              await builtinResult.value.cleanup()
+            } catch (cleanupErr) {
+              log.warn(
+                '[CHAT] Failed to clean up built-in tools after MCP error:',
+                cleanupErr
+              )
+            }
           }
           throw mcpResult.reason
         }
         if (builtinResult.status === 'rejected') {
-          await mcpResult.value.close()
+          try {
+            await mcpResult.value.close()
+          } catch (cleanupErr) {
+            log.warn(
+              '[CHAT] Failed to close MCP session after built-in tool error:',
+              cleanupErr
+            )
+          }
           throw builtinResult.reason
         }
 

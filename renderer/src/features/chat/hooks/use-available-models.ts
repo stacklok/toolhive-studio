@@ -38,8 +38,8 @@ export function useAvailableModels() {
 
       return providersWithCredentials
     },
-    staleTime: 2 * 60 * 1000,
-    refetchOnWindowFocus: false,
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
   })
 
   const providersWithCredentials = useMemo(

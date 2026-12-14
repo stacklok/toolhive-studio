@@ -24,8 +24,18 @@ let cachedConfig: ThvLlmConfigJson | null | undefined
 let lastKnownModels: string[] = []
 let inFlightEnsure: Promise<EnsureStartedResult> | undefined
 
+const GATEWAY_STATUS_TIMEOUT_MS = 3_000
 const MODELS_LIST_TIMEOUT_MS = 15_000
 const MODELS_AUTH_TIMEOUT_MS = 90_000
+
+function isTimeoutOrAbortError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return (
+    error.name === 'AbortError' ||
+    error.name === 'TimeoutError' ||
+    /abort|timed?\s*out/i.test(error.message)
+  )
+}
 
 export function resetThvLlmGatewayStateForTests(): void {
   ownedProxyProcess = undefined
@@ -213,15 +223,28 @@ async function fetchGatewayModelsWithReachability(
   error?: string
   reachable: boolean
 }> {
+  let response: Response
   try {
-    const response = await gatewayFetch(`${baseURL}/models`, {
+    response = await gatewayFetch(`${baseURL}/models`, {
       headers: {
         Authorization: `Bearer ${THV_LLM_PROXY_API_KEY}`,
         'Content-Type': 'application/json',
       },
       timeoutMs: options?.timeoutMs ?? MODELS_LIST_TIMEOUT_MS,
     })
+  } catch (error) {
+    // Timeouts/aborts (e.g. a 90s OIDC sign-in wait) mean the proxy may still
+    // be running rather than stopped; only treat non-timeout connection errors
+    // as proxy unreachable.
+    return {
+      models: lastKnownModels,
+      authRequired: false,
+      error: error instanceof Error ? error.message : String(error),
+      reachable: isTimeoutOrAbortError(error),
+    }
+  }
 
+  try {
     const bodyText = await response.text()
 
     if (isAuthenticationRequiredResponse(response, bodyText)) {
@@ -252,11 +275,13 @@ async function fetchGatewayModelsWithReachability(
 
     return { models, authRequired: false, reachable: true }
   } catch (error) {
+    // HTTP response was received, so the proxy is reachable; surface body/JSON
+    // parse failures as gateway errors rather than "proxy stopped".
     return {
       models: lastKnownModels,
       authRequired: false,
       error: error instanceof Error ? error.message : String(error),
-      reachable: false,
+      reachable: true,
     }
   }
 }
@@ -304,14 +329,6 @@ export async function warmupGatewayAuth(
       }
     }
     ensureError = ensure.error
-    if (!ensure.alreadyRunning && ensure.error) {
-      return {
-        ready: false,
-        authState: 'proxy_stopped',
-        modelCount: 0,
-        error: ensure.error,
-      }
-    }
   }
 
   const baseURL = buildLoopbackBaseURL(effectiveListenPort(config))
@@ -377,7 +394,9 @@ export async function getGatewayStatus(
 
   const listenPort = effectiveListenPort(config)
   const baseURL = buildLoopbackBaseURL(listenPort)
-  const listing = await fetchGatewayModelsWithReachability(baseURL)
+  const listing = await fetchGatewayModelsWithReachability(baseURL, {
+    timeoutMs: GATEWAY_STATUS_TIMEOUT_MS,
+  })
   const proxyRunning = listing.reachable
 
   let authState: LlmGatewayAuthState = 'proxy_stopped'
