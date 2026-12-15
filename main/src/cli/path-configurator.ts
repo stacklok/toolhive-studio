@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 import { homedir } from 'node:os'
-import { exec } from 'node:child_process'
+import { exec, execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as Sentry from '@sentry/electron/main'
 import {
@@ -26,6 +26,46 @@ import type { PathConfigStatus } from './types'
 import log from '../logger'
 
 const execAsyncRaw = promisify(exec)
+const execFileAsyncRaw = promisify(execFile)
+
+function expandWindowsEnvVars(value: string): string {
+  const envEntries = Object.entries(process.env)
+  return value.replace(/%([^%]+)%/g, (match, name: string) => {
+    const found = envEntries.find(
+      ([k]) => k.toLowerCase() === name.toLowerCase()
+    )
+    return found?.[1] ?? match
+  })
+}
+
+/**
+ * Reads the Windows HKCU\Environment Path value directly via `reg.exe`
+ * (~15-30ms) instead of booting the PowerShell CLR + user profile (~500-2000ms).
+ * Falls back to PowerShell with `-NoProfile -NonInteractive` if `reg.exe` fails.
+ */
+async function readWindowsUserPath(): Promise<string> {
+  try {
+    const { stdout } = await execFileAsyncRaw(
+      'reg.exe',
+      ['query', 'HKCU\\Environment', '/v', 'Path'],
+      { windowsHide: true, timeout: 5_000 }
+    )
+    const match = /^\s*Path\s+(REG_(?:EXPAND_)?SZ)\s+(.*)$/im.exec(stdout)
+    if (match?.[2] !== undefined) {
+      const rawValue = match[2].trim()
+      return match[1]!.toUpperCase() === 'REG_EXPAND_SZ'
+        ? expandWindowsEnvVars(rawValue)
+        : rawValue
+    }
+  } catch {
+    // Fall through to PowerShell
+  }
+
+  const { stdout } = await execAsync(
+    `powershell -NoProfile -NonInteractive -Command "[Environment]::GetEnvironmentVariable('Path', 'User')"`
+  )
+  return stdout.trim()
+}
 
 // Hide the console window that would otherwise flash on Windows for each call
 const execAsync = (command: string) =>
@@ -151,10 +191,7 @@ async function configureWindowsPath(): Promise<{
 
   try {
     // Query actual user PATH from Windows
-    const { stdout } = await execAsync(
-      `powershell -Command "[Environment]::GetEnvironmentVariable('Path', 'User')"`
-    )
-    const userPath = stdout.trim()
+    const userPath = await readWindowsUserPath()
     const isAlreadyConfigured = userPath
       .split(';')
       .some((p) => p.toLowerCase() === toolhiveBinPath.toLowerCase())
@@ -167,7 +204,9 @@ async function configureWindowsPath(): Promise<{
     // Add to user PATH using PowerShell with encoded command to prevent injection
     const command = `[Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'User') + ';${toolhiveBinPath}', 'User')`
     const encodedCommand = encodePowerShellCommand(command)
-    await execAsync(`powershell -EncodedCommand ${encodedCommand}`)
+    await execAsync(
+      `powershell -NoProfile -NonInteractive -EncodedCommand ${encodedCommand}`
+    )
     log.info(`Added ${toolhiveBinPath} to Windows user PATH`)
     return { success: true, modifiedFiles: ['Windows User PATH'] }
   } catch (error) {
@@ -324,10 +363,7 @@ export async function checkPathConfiguration(): Promise<PathConfigStatus> {
 
     try {
       // Query the actual user PATH from Windows, not process.env.PATH
-      const { stdout } = await execAsync(
-        `powershell -Command "[Environment]::GetEnvironmentVariable('Path', 'User')"`
-      )
-      const userPath = stdout.trim()
+      const userPath = await readWindowsUserPath()
       const isConfigured = userPath
         .split(';')
         .some((p) => p.toLowerCase() === toolhiveBinPath.toLowerCase())

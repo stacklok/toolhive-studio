@@ -5,6 +5,7 @@ let isQuitting = false
 let tearingDown = false
 let tray: Tray | null = null
 let cliValidationResult: ValidationResult | null = null
+let cliValidationPromise: Promise<void> | null = null
 
 export function setQuittingState(quitting: boolean) {
   isQuitting = quitting
@@ -34,6 +35,21 @@ export function setCliValidationResult(result: ValidationResult | null) {
   cliValidationResult = result
 }
 
+export function setCliValidationPromise(promise: Promise<void> | null) {
+  cliValidationPromise = promise
+}
+
 export function getCliValidationResult(): ValidationResult | null {
+  return cliValidationResult
+}
+
+export async function waitForCliValidationResult(): Promise<ValidationResult | null> {
+  if (cliValidationResult === null && cliValidationPromise) {
+    try {
+      await cliValidationPromise
+    } catch {
+      // Failure is logged by startup; return whatever result was stored.
+    }
+  }
   return cliValidationResult
 }

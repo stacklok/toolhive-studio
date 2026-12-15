@@ -49,7 +49,8 @@ export function useAppVersion() {
         throw error
       }
     },
-    refetchOnMount: true,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
   })
 }
 
@@ -75,8 +76,14 @@ export function useCurrentUpdateState() {
     },
     refetchInterval: (query) => {
       const state = query.state.data
-      // Stop polling when state is 'downloaded'
-      return state === 'downloaded' ? false : 300
+      // Poll rapidly while an update transition is actively in progress;
+      // use a lighter 2s interval while the Version tab is open and idle so
+      // manual updates and background downloads still reflect promptly.
+      return state === 'checking' ||
+        state === 'downloading' ||
+        state === 'installing'
+        ? 300
+        : 2_000
     },
     refetchOnMount: true,
     refetchOnWindowFocus: true,

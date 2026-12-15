@@ -44,8 +44,11 @@ function VersionBadge({
 export function VersionTab({ appInfo, isLoading, error }: VersionTabProps) {
   const isProduction = import.meta.env.MODE === 'production'
   const { canShow } = usePermissions()
-  const { data: updateState, isLoading: isUpdateStateLoading } =
-    useCurrentUpdateState()
+  const {
+    data: updateState,
+    isLoading: isUpdateStateLoading,
+    refetch: refetchUpdateState,
+  } = useCurrentUpdateState()
   const isCheckingOrDownloading =
     isUpdateStateLoading ||
     updateState === 'checking' ||
@@ -99,6 +102,7 @@ export function VersionTab({ appInfo, isLoading, error }: VersionTabProps) {
     }
 
     window.electronAPI.manualUpdate()
+    void refetchUpdateState?.()
     trackEvent('manual-update', {
       pageName: '/settings/version',
       'page.tab': 'version',
