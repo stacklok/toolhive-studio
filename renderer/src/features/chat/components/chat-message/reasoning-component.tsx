@@ -8,6 +8,8 @@ import type { ChatStatus } from 'ai'
 import type { ChatUIMessage } from '../../types'
 import { useDisclosure } from '../../lib/disclosure-store'
 
+const STREAMDOWN_PLUGINS = { code, mermaid, cjk }
+
 interface ReasoningComponentProps {
   part: ChatUIMessage['parts'][0]
   status: ChatStatus
@@ -59,7 +61,7 @@ function ReasoningComponentImpl({
           <div className="mt-2">
             <div className="bg-background rounded border p-3 text-sm">
               <Streamdown
-                plugins={{ code, mermaid, cjk }}
+                plugins={STREAMDOWN_PLUGINS}
                 isAnimating={status === 'streaming'}
                 className="prose prose-sm max-w-none"
               >

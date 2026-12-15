@@ -6,6 +6,8 @@ import type { ChatStatus } from 'ai'
 import type { ChatUIMessage } from '../../types'
 import { STREAMDOWN_PROSE_CLASS } from '@/common/lib/streamdown-prose'
 
+const STREAMDOWN_PLUGINS = { code, mermaid, cjk }
+
 interface TextPart {
   type: 'text'
   text: string
@@ -30,7 +32,7 @@ export function JoinedAssistantText({
   return (
     <div>
       <Streamdown
-        plugins={{ code, mermaid, cjk }}
+        plugins={STREAMDOWN_PLUGINS}
         isAnimating={status === 'streaming'}
         className={STREAMDOWN_PROSE_CLASS}
       >

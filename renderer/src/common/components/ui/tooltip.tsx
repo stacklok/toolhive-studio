@@ -2,18 +2,22 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
 import { cn } from '@/common/lib/utils'
-import { useIsTruncated } from '@/common/hooks/use-is-truncated'
+import { isElementTruncated } from '@/common/hooks/use-is-truncated'
+
+const HasTooltipProviderContext = React.createContext(false)
 
 function TooltipProvider({
   delayDuration = 0,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
-      {...props}
-    />
+    <HasTooltipProviderContext.Provider value={true}>
+      <TooltipPrimitive.Provider
+        data-slot="tooltip-provider"
+        delayDuration={delayDuration}
+        {...props}
+      />
+    </HasTooltipProviderContext.Provider>
   )
 }
 
@@ -23,7 +27,7 @@ type TooltipProps = React.ComponentProps<typeof TooltipPrimitive.Root> & {
 
 const TruncateContext = React.createContext<{
   onlyWhenTruncated: boolean
-  setTriggerElement: React.Dispatch<React.SetStateAction<HTMLElement | null>>
+  setTriggerElement: (node: HTMLElement | null) => void
 } | null>(null)
 
 function Tooltip({
@@ -32,48 +36,82 @@ function Tooltip({
   open,
   ...props
 }: TooltipProps) {
-  const [triggerElement, setTriggerElement] =
-    React.useState<HTMLElement | null>(null)
-  const isTruncated = useIsTruncated(triggerElement)
+  const hasProvider = React.useContext(HasTooltipProviderContext)
+  const triggerRef = React.useRef<HTMLElement | null>(null)
   const [internalOpen, setInternalOpen] = React.useState(false)
 
+  const setTriggerElement = React.useCallback((node: HTMLElement | null) => {
+    triggerRef.current = node
+  }, [])
+
   const contextValue = React.useMemo(
-    () => ({ onlyWhenTruncated, setTriggerElement }),
-    [onlyWhenTruncated]
+    () => (onlyWhenTruncated ? { onlyWhenTruncated, setTriggerElement } : null),
+    [onlyWhenTruncated, setTriggerElement]
   )
 
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
       if (onlyWhenTruncated) {
-        setInternalOpen(nextOpen)
-        onOpenChange?.(nextOpen && isTruncated)
+        // Measure truncation lazily on open instead of attaching ResizeObserver +
+        // MutationObserver + window resize listeners to every mounted cell.
+        const shouldOpen = nextOpen && isElementTruncated(triggerRef.current)
+        setInternalOpen(shouldOpen)
+        onOpenChange?.(shouldOpen)
         return
       }
       onOpenChange?.(nextOpen)
     },
-    [onlyWhenTruncated, isTruncated, onOpenChange]
+    [onlyWhenTruncated, onOpenChange]
   )
 
-  // When onlyWhenTruncated is active, always stay controlled. The
-  // tooltip stays closed unless the trigger is currently truncated —
-  // derived from `isTruncated` so a width change auto-closes it.
-  const resolvedOpen = onlyWhenTruncated ? internalOpen && isTruncated : open
+  React.useEffect(() => {
+    if (!onlyWhenTruncated || !internalOpen) return
+    const checkAndCloseIfNotTruncated = () => {
+      if (!isElementTruncated(triggerRef.current)) {
+        setInternalOpen(false)
+        onOpenChange?.(false)
+      }
+    }
+    window.addEventListener('resize', checkAndCloseIfNotTruncated)
+    const node = triggerRef.current
+    const mutationObserver =
+      node && typeof MutationObserver !== 'undefined'
+        ? new MutationObserver(checkAndCloseIfNotTruncated)
+        : null
+    mutationObserver?.observe(node!, {
+      characterData: true,
+      childList: true,
+      subtree: true,
+    })
+    const resizeObserver =
+      node && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(checkAndCloseIfNotTruncated)
+        : null
+    if (node) resizeObserver?.observe(node)
+    return () => {
+      window.removeEventListener('resize', checkAndCloseIfNotTruncated)
+      mutationObserver?.disconnect()
+      resizeObserver?.disconnect()
+    }
+  }, [onlyWhenTruncated, internalOpen, onOpenChange])
+
+  const resolvedOpen = onlyWhenTruncated ? internalOpen : open
   const resolvedOnOpenChange = onlyWhenTruncated
     ? handleOpenChange
     : onOpenChange
 
-  return (
-    <TooltipProvider>
-      <TruncateContext.Provider value={contextValue}>
-        <TooltipPrimitive.Root
-          data-slot="tooltip"
-          {...props}
-          open={resolvedOpen}
-          onOpenChange={resolvedOnOpenChange}
-        />
-      </TruncateContext.Provider>
-    </TooltipProvider>
+  const root = (
+    <TruncateContext.Provider value={contextValue}>
+      <TooltipPrimitive.Root
+        data-slot="tooltip"
+        {...props}
+        open={resolvedOpen}
+        onOpenChange={resolvedOnOpenChange}
+      />
+    </TruncateContext.Provider>
   )
+
+  return hasProvider ? root : <TooltipProvider>{root}</TooltipProvider>
 }
 
 const TooltipTrigger = React.forwardRef<
@@ -84,7 +122,6 @@ const TooltipTrigger = React.forwardRef<
 
   const setRefs = React.useCallback(
     (node: HTMLButtonElement | null) => {
-      // internal: keep track for truncation measurement
       if (ctx) {
         ctx.setTriggerElement(node)
       }

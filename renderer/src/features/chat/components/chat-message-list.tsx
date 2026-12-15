@@ -47,7 +47,7 @@ export function ChatMessageList({
           <FlatMessageRow
             key={message.id}
             message={message}
-            status={status}
+            status={index === messages.length - 1 ? status : 'ready'}
             toolUiMetadata={toolUiMetadata}
             index={index}
           />
@@ -176,7 +176,7 @@ function VirtualChatMessageList({
               }}
             >
               <ChatMessage
-                status={status}
+                status="ready"
                 message={message}
                 toolUiMetadata={toolUiMetadata}
               />
@@ -191,7 +191,7 @@ function VirtualChatMessageList({
             <FlatMessageRow
               key={message.id}
               message={message}
-              status={status}
+              status={idx === tail.length - 1 ? status : 'ready'}
               toolUiMetadata={toolUiMetadata}
               index={idx}
             />

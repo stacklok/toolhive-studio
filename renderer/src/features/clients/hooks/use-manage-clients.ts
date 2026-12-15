@@ -14,31 +14,79 @@ import {
   deleteApiV1BetaClientsByNameGroupsByGroup,
 } from '@common/api/generated/sdk.gen'
 
-export function useManageClients(groupName: string) {
+const DISCOVERY_CLIENTS_STALE_TIME_MS = 30_000
+
+interface UseManageClientsOptions {
+  enabled?: boolean
+}
+
+export function useManageClients(
+  groupName: string,
+  options?: UseManageClientsOptions
+) {
+  const enabled = options?.enabled ?? true
+  const queryClient = useQueryClient()
+
   const { data: groupsData } = useQuery({
     ...getApiV1BetaGroupsOptions(),
+    enabled,
   })
   const { data: clientsData } = useQuery({
     ...getApiV1BetaDiscoveryClientsOptions(),
-    staleTime: 0,
-    gcTime: 0,
+    enabled,
+    staleTime: DISCOVERY_CLIENTS_STALE_TIME_MS,
   })
 
-  const installedClients = (
-    clientsData?.clients?.filter(
-      (client) => client.installed && client.client_type
-    ) ?? []
-  ).toSorted((a, b) => a.client_type!.localeCompare(b.client_type!))
+  const buildInstalledClients = (discovery: typeof clientsData | undefined) =>
+    (
+      discovery?.clients?.filter(
+        (client) => client.installed && client.client_type
+      ) ?? []
+    ).toSorted((a, b) => a.client_type!.localeCompare(b.client_type!))
+
+  const installedClients = buildInstalledClients(clientsData)
 
   const getClientFieldName = (clientType: string): string =>
     `enable${clientType
       .charAt(0)
       .toUpperCase()}${clientType.slice(1).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}`
-  const queryClient = useQueryClient()
 
-  const registeredClientsInGroup =
-    groupsData?.groups?.find((g) => g.name === groupName)?.registered_clients ||
-    []
+  const buildDefaultValues = (
+    clients: typeof installedClients,
+    groups: typeof groupsData | undefined
+  ): Record<string, boolean> => {
+    const registeredInGroup =
+      groups?.groups?.find((g) => g.name === groupName)?.registered_clients ||
+      []
+    return clients.reduce(
+      (acc, client) => {
+        const fieldName = getClientFieldName(client.client_type!)
+        acc[fieldName] = registeredInGroup.includes(client.client_type!)
+        return acc
+      },
+      {} as Record<string, boolean>
+    )
+  }
+
+  const defaultValues = buildDefaultValues(installedClients, groupsData)
+
+  const loadClientsSnapshot = async () => {
+    const [freshGroups, freshDiscovery] = await Promise.all([
+      queryClient.fetchQuery(getApiV1BetaGroupsOptions()),
+      queryClient.fetchQuery({
+        ...getApiV1BetaDiscoveryClientsOptions(),
+        staleTime: DISCOVERY_CLIENTS_STALE_TIME_MS,
+      }),
+    ])
+    const targetGroupName = groupName
+    const clients = buildInstalledClients(freshDiscovery)
+    const values = buildDefaultValues(clients, freshGroups)
+    return {
+      groupName: targetGroupName,
+      installedClients: clients,
+      defaultValues: values,
+    }
+  }
 
   const { mutateAsync: registerClient } = useToastMutation({
     ...postApiV1BetaClientsMutation(),
@@ -81,16 +129,25 @@ export function useManageClients(groupName: string) {
     },
   })
 
-  const addClientToGroup = async (clientType: string, groupName: string) => {
-    const client = installedClients.find((c) => c.client_type === clientType)
+  const addClientToGroup = async (
+    clientType: string,
+    groupName: string,
+    options?: {
+      installedClients?: typeof installedClients
+      availableClients?: Array<{ name?: string; groups?: string[] }>
+    }
+  ) => {
+    const clientsList = options?.installedClients ?? installedClients
+    const client = clientsList.find((c) => c.client_type === clientType)
 
     if (!client) {
       throw new Error(`Client ${clientType} is not installed or available`)
     }
 
-    const { data: availableClients = [] } = await getApiV1BetaClients()
+    const availableClients =
+      options?.availableClients ?? (await getApiV1BetaClients()).data ?? []
 
-    const currentClient = [...(availableClients ?? [])].find(
+    const currentClient = [...availableClients].find(
       (clientItem) => clientItem.name === clientType
     )
     const existingGroups = currentClient?.groups || []
@@ -115,9 +172,13 @@ export function useManageClients(groupName: string) {
 
   const removeClientFromGroup = async (
     clientType: string,
-    groupName: string
+    groupName: string,
+    options?: {
+      installedClients?: typeof installedClients
+    }
   ) => {
-    const client = installedClients.find((c) => c.client_type === clientType)
+    const clientsList = options?.installedClients ?? installedClients
+    const client = clientsList.find((c) => c.client_type === clientType)
 
     if (!client) {
       throw new Error(`Client ${clientType} is not installed or available`)
@@ -130,20 +191,18 @@ export function useManageClients(groupName: string) {
     })
   }
 
-  const defaultValues: Record<string, boolean> = installedClients.reduce(
-    (acc, client) => {
-      const fieldName = getClientFieldName(client.client_type!)
-      acc[fieldName] = registeredClientsInGroup.includes(client.client_type!)
-      return acc
-    },
-    {} as Record<string, boolean>
-  )
-
   const reconcileGroupClients = async (
-    desiredValues: Record<string, boolean>
+    desiredValues: Record<string, boolean>,
+    snapshot?: {
+      groupName?: string
+      installedClients: typeof installedClients
+      defaultValues: Record<string, boolean>
+    }
   ) => {
-    const originalValues = defaultValues
-    const changes = installedClients.reduce(
+    const targetGroupName = snapshot?.groupName ?? groupName
+    const clientsList = snapshot?.installedClients ?? installedClients
+    const originalValues = snapshot?.defaultValues ?? defaultValues
+    const changes = clientsList.reduce(
       (acc, client) => {
         const fieldName = getClientFieldName(client.client_type!)
         acc[client.client_type!] =
@@ -153,19 +212,34 @@ export function useManageClients(groupName: string) {
       {} as Record<string, boolean>
     )
 
+    const hasAdditions = clientsList.some((client) => {
+      const clientType = client.client_type!
+      return (
+        changes[clientType] && desiredValues[getClientFieldName(clientType)]
+      )
+    })
+    const availableClients = hasAdditions
+      ? ((await getApiV1BetaClients()).data ?? [])
+      : undefined
+
     let addedCount = 0
     let removedCount = 0
 
-    for (const client of installedClients) {
+    for (const client of clientsList) {
       const clientType = client.client_type!
       if (!changes[clientType]) continue
       const fieldName = getClientFieldName(clientType)
       const isEnabled = desiredValues[fieldName]
       if (isEnabled) {
-        await addClientToGroup(clientType, groupName)
+        await addClientToGroup(clientType, targetGroupName, {
+          installedClients: clientsList,
+          availableClients,
+        })
         addedCount++
       } else {
-        await removeClientFromGroup(clientType, groupName)
+        await removeClientFromGroup(clientType, targetGroupName, {
+          installedClients: clientsList,
+        })
         removedCount++
       }
     }
@@ -173,7 +247,7 @@ export function useManageClients(groupName: string) {
     const changesCount = addedCount + removedCount
     if (changesCount > 0) {
       trackEvent('Group clients updated', {
-        is_default_group: String(groupName === 'default'),
+        is_default_group: String(targetGroupName === 'default'),
         changes_count: changesCount,
         added_count: addedCount,
         removed_count: removedCount,
@@ -184,6 +258,7 @@ export function useManageClients(groupName: string) {
   return {
     installedClients,
     defaultValues,
+    loadClientsSnapshot,
     reconcileGroupClients,
     addClientToGroup,
     removeClientFromGroup,

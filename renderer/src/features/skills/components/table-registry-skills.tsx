@@ -153,12 +153,14 @@ function RegistrySkillRow({ skill }: { skill: RegistrySkill }) {
         </TableCell>
       </TableRow>
 
-      <DialogInstallSkill
-        open={installOpen}
-        onOpenChange={setInstallOpen}
-        defaultReference={installDefaults.reference}
-        defaultVersion={installDefaults.version}
-      />
+      {installOpen ? (
+        <DialogInstallSkill
+          open={installOpen}
+          onOpenChange={setInstallOpen}
+          defaultReference={installDefaults.reference}
+          defaultVersion={installDefaults.version}
+        />
+      ) : null}
     </>
   )
 }
