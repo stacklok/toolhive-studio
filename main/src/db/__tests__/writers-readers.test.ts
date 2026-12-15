@@ -798,6 +798,18 @@ describe('incremental thread writers and existence check', () => {
     const initialUserRowId = getRowId('u1')
     expect(initialUserRowId).toBeTypeOf('number')
 
+    // Insert a higher-rowid sentinel in another thread so SQLite cannot reuse
+    // u1's rowid if writeThreadMessages regresses to DELETE + INSERT.
+    writeThread({
+      id: 't-sentinel',
+      title: 'Sentinel',
+      messages: [
+        { id: 's1', role: 'user', parts: [{ type: 'text', text: 'sentinel' }] },
+      ],
+      createdAt: 101,
+      lastEditTimestamp: 101,
+    })
+
     // Append streaming assistant message with deferred search index
     expect(
       writeThreadMessages(
@@ -819,6 +831,12 @@ describe('incremental thread writers and existence check', () => {
     const appendedAssistantRowId = getRowId('a1')
     expect(appendedAssistantRowId).toBeTypeOf('number')
     expect(searchThreads('streaming')).toEqual([])
+
+    // Bump max(rowid) above a1 as well so a tail DELETE + INSERT would get a new rowid
+    writeThreadMessages('t-sentinel', [
+      { id: 's1', role: 'user', parts: [{ type: 'text', text: 'sentinel' }] },
+      { id: 's2', role: 'user', parts: [{ type: 'text', text: 'sentinel 2' }] },
+    ])
 
     // Update streaming assistant tail in place and finalize search index
     expect(
