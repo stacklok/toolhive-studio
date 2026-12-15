@@ -2,6 +2,7 @@ import '../runtime/__tests__/setup'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { installChatTestRuntimeHooks } from '../runtime/test-runtime'
 
+const mockThreadExists = vi.hoisted(() => vi.fn())
 const mockReadThread = vi.hoisted(() => vi.fn())
 const mockReadThreadSelectedModel = vi.hoisted(() => vi.fn())
 const mockReadThreadEnabledMcpTools = vi.hoisted(() => vi.fn())
@@ -13,6 +14,7 @@ const mockWriteThreadEnabledMcpTools = vi.hoisted(() => vi.fn())
 const mockWriteThreadEnabledSkills = vi.hoisted(() => vi.fn())
 
 vi.mock('../../db/readers/threads-reader', () => ({
+  threadExists: mockThreadExists,
   readThread: mockReadThread,
   readThreadSelectedModel: mockReadThreadSelectedModel,
   readThreadEnabledMcpTools: mockReadThreadEnabledMcpTools,
@@ -21,6 +23,9 @@ vi.mock('../../db/readers/threads-reader', () => ({
 
 vi.mock('../../db/writers/threads-writer', () => ({
   writeThread: mockWriteThread,
+  writeThreadMessages: vi.fn(() => true),
+  writeThreadMetadata: vi.fn(() => true),
+  appendMessageToThread: vi.fn(() => true),
   writeThreadSelectedModel: mockWriteThreadSelectedModel,
   writeThreadEnabledMcpTools: mockWriteThreadEnabledMcpTools,
   writeThreadEnabledSkills: mockWriteThreadEnabledSkills,
@@ -43,6 +48,7 @@ installChatTestRuntimeHooks()
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockThreadExists.mockReturnValue(true)
   mockReadThread.mockReturnValue({
     id: 'thread-1',
     messages: [],
@@ -88,7 +94,7 @@ describe('setThreadSelectedModel', () => {
   })
 
   it('materialises a draft thread row before writing the model', () => {
-    mockReadThread.mockReturnValueOnce(null)
+    mockThreadExists.mockReturnValueOnce(false)
     setThreadSelectedModel('thread-draft', 'openai', 'gpt-4o')
     // writeThread is called first to materialise the row, then the model
     // is written.
@@ -111,7 +117,7 @@ describe('setThreadSelectedModel', () => {
   })
 
   it('returns a failure result when row materialisation throws', () => {
-    mockReadThread.mockReturnValueOnce(null)
+    mockThreadExists.mockReturnValueOnce(false)
     mockWriteThread.mockImplementationOnce(() => {
       throw new Error('disk full')
     })
@@ -170,7 +176,7 @@ describe('setThreadEnabledMcpTools', () => {
   })
 
   it('materialises a draft thread row before merging the tools map', () => {
-    mockReadThread.mockReturnValueOnce(null)
+    mockThreadExists.mockReturnValueOnce(false)
     mockReadThreadEnabledMcpTools.mockReturnValue({})
     setThreadEnabledMcpTools('thread-draft', 'alpha', ['t1'])
     expect(mockWriteThread).toHaveBeenCalledTimes(1)
@@ -238,7 +244,7 @@ describe('setThreadEnabledSkill', () => {
   })
 
   it('materialises a draft thread row before toggling', () => {
-    mockReadThread.mockReturnValueOnce(null)
+    mockThreadExists.mockReturnValueOnce(false)
     mockReadThreadEnabledSkills.mockReturnValue([])
     setThreadEnabledSkill('thread-draft', 'skill-a', true)
     expect(mockWriteThread).toHaveBeenCalledTimes(1)
@@ -246,7 +252,7 @@ describe('setThreadEnabledSkill', () => {
   })
 
   it('returns a failure result when row materialisation throws', () => {
-    mockReadThread.mockReturnValueOnce(null)
+    mockThreadExists.mockReturnValueOnce(false)
     mockWriteThread.mockImplementationOnce(() => {
       throw new Error('disk full')
     })

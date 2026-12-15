@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from 'effect'
+import type { WriteThreadMessagesOptions } from '../../db/writers/threads-writer'
 import {
   ThreadAlreadyExistsError,
   ThreadNotFoundError,
@@ -33,6 +34,19 @@ const makeThreadsService = Effect.gen(function* () {
       return thread
     })
 
+  const requireThreadExists = (threadId: string) =>
+    Effect.gen(function* () {
+      const exists = yield* repo.threadExists(threadId)
+      if (!exists) {
+        return yield* Effect.fail(
+          new ThreadNotFoundError({
+            threadId,
+            userMessage: 'Thread not found',
+          })
+        )
+      }
+    })
+
   return {
     createThread: (
       title?: string,
@@ -42,8 +56,8 @@ const makeThreadsService = Effect.gen(function* () {
       Effect.gen(function* () {
         const threadId = explicitId ?? generateThreadId()
         if (explicitId) {
-          const existing = yield* repo.readThread(explicitId)
-          if (existing) {
+          const exists = yield* repo.threadExists(explicitId)
+          if (exists) {
             return yield* Effect.fail(
               new ThreadAlreadyExistsError({
                 threadId: explicitId,
@@ -116,6 +130,10 @@ const makeThreadsService = Effect.gen(function* () {
 
     updateThread: (threadId: string, updates: ThreadUpdates) =>
       Effect.gen(function* () {
+        if (updates.messages === undefined) {
+          yield* repo.updateThreadMetadata(threadId, updates)
+          return
+        }
         const existing = yield* getThreadOrFail(threadId)
         const updatedThread: ChatSettingsThread = {
           ...existing,
@@ -126,22 +144,17 @@ const makeThreadsService = Effect.gen(function* () {
       }),
 
     addMessageToThread: (threadId: string, message: ThreadMessage) =>
-      Effect.gen(function* () {
-        const existing = yield* getThreadOrFail(threadId)
-        const updatedThread: ChatSettingsThread = {
-          ...existing,
-          messages: [...existing.messages, message],
-          lastEditTimestamp: Date.now(),
-        }
-        yield* repo.writeThread(updatedThread)
-      }),
+      repo.appendMessage(threadId, message),
 
-    updateThreadMessages: (threadId: string, messages: ThreadMessage[]) =>
-      repo.updateMessages(threadId, messages),
+    updateThreadMessages: (
+      threadId: string,
+      messages: ThreadMessage[],
+      options?: WriteThreadMessagesOptions
+    ) => repo.updateMessages(threadId, messages, options),
 
     deleteThread: (threadId: string) =>
       Effect.gen(function* () {
-        yield* getThreadOrFail(threadId)
+        yield* requireThreadExists(threadId)
         yield* repo.deleteThread(threadId)
         const activeThreadId = yield* repo.readActiveThreadId()
         if (activeThreadId === threadId) {
@@ -157,7 +170,7 @@ const makeThreadsService = Effect.gen(function* () {
     setActiveThreadId: (threadId: string | undefined) =>
       Effect.gen(function* () {
         if (threadId) {
-          yield* getThreadOrFail(threadId)
+          yield* requireThreadExists(threadId)
         }
         yield* repo.writeActiveThread(threadId)
       }),
@@ -172,8 +185,8 @@ const makeThreadsService = Effect.gen(function* () {
     ensureThreadExists: (threadId?: string, title?: string) =>
       Effect.gen(function* () {
         if (threadId) {
-          const existing = yield* repo.readThread(threadId)
-          if (existing) {
+          const exists = yield* repo.threadExists(threadId)
+          if (exists) {
             yield* repo.writeActiveThread(threadId)
             return { threadId, isNew: false as const }
           }

@@ -55,6 +55,7 @@ export function buildActiveStream(options: RunStreamOptions): ActiveStream {
     runningMessage: undefined,
     persistTimer: null,
     pendingWrite: false,
+    searchIndexDirty: false,
     abortController: options.abortController,
     status: 'streaming',
     toolUiMetadata: options.initialToolUiMetadata ?? null,
@@ -118,7 +119,7 @@ async function pumpChunks(
 
 function finalizeSuccess(stream: ActiveStream): void {
   stream.status = 'finished'
-  flushPersist(stream)
+  flushPersist(stream, { final: true })
   broadcast(stream, 'chat:stream:end', {
     streamId: stream.streamId,
     chatId: stream.chatId,
@@ -135,7 +136,7 @@ function finalizeError(stream: ActiveStream, error: unknown): void {
   } catch {
     // already aborted
   }
-  flushPersist(stream)
+  flushPersist(stream, { final: true })
   const message = error instanceof Error ? error.message : 'Unknown error'
   broadcast(stream, 'chat:stream:error', {
     streamId: stream.streamId,

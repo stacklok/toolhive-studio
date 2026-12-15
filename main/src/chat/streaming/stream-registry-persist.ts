@@ -1,4 +1,5 @@
 import { Effect } from 'effect'
+import type { WriteThreadMessagesOptions } from '../../db/writers/threads-writer'
 import log from '../../logger'
 import type { ChatUIMessage } from '../types'
 import type { ThreadMessage } from '../threads/types'
@@ -77,12 +78,17 @@ function reportPersistFailure(stream: ActiveStream, error: string): void {
   })
 }
 
-export function flushPersist(stream: ActiveStream): void {
+export function flushPersist(
+  stream: ActiveStream,
+  options?: { final?: boolean }
+): void {
+  const isFinal = options?.final === true
   if (stream.persistTimer) {
     clearTimeout(stream.persistTimer)
     stream.persistTimer = null
   }
-  if (!stream.pendingWrite) return
+  const needsSearchReindex = isFinal && stream.searchIndexDirty === true
+  if (!stream.pendingWrite && !needsSearchReindex) return
   stream.pendingWrite = false
   try {
     const persist = getPersistMessages()
@@ -90,12 +96,17 @@ export function flushPersist(stream: ActiveStream): void {
       reportPersistFailure(stream, 'Stream registry not initialized')
       return
     }
-    const result = persist(stream.chatId, buildSnapshot(stream))
+    const result = persist(stream.chatId, buildSnapshot(stream), {
+      skipSearchIndex: !isFinal,
+      streamingTailOnly: true,
+    })
     if (!result.success) {
       log.warn(
         `[ACTIVE_STREAMS] Snapshot write failed for ${stream.chatId}: ${result.error}`
       )
       reportPersistFailure(stream, result.error ?? 'Unknown persist error')
+    } else {
+      stream.searchIndexDirty = !isFinal
     }
   } catch (error) {
     log.error(
@@ -128,7 +139,7 @@ export function shutdownAllActiveStreams(): void {
   if (!registry) return
   markRegistryShuttingDown()
   for (const stream of registry.streams.values()) {
-    flushPersist(stream)
+    flushPersist(stream, { final: true })
     try {
       stream.abortController.abort()
     } catch {
@@ -140,10 +151,11 @@ export function shutdownAllActiveStreams(): void {
 export function makePersistMessages(
   updateThreadMessages: (
     chatId: string,
-    messages: ThreadMessage[]
+    messages: ThreadMessage[],
+    options?: WriteThreadMessagesOptions
   ) => Effect.Effect<unknown, unknown, unknown>
 ): PersistMessagesSync {
-  return (chatId, messages) => {
+  return (chatId, messages, options) => {
     // Use the raw instance (not health-gated getManagedRuntime) so shutdown
     // flush can persist while health is already `runtime_disposing`.
     const runtime = getManagedRuntimeInstance()
@@ -151,7 +163,7 @@ export function makePersistMessages(
       return unavailableResult()
     }
     const exit = runtime.runSyncExit(
-      updateThreadMessages(chatId, messages).pipe(Effect.as({}))
+      updateThreadMessages(chatId, messages, options).pipe(Effect.as({}))
     )
     const result = operationResultFromExit(exit)
     return result.success

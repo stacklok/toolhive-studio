@@ -5,9 +5,13 @@ import { installChatTestRuntimeHooks } from '../runtime/test-runtime'
 const mockWriteThread = vi.hoisted(() => vi.fn())
 const mockWriteActiveThread = vi.hoisted(() => vi.fn())
 const mockReadThread = vi.hoisted(() => vi.fn())
+const mockThreadExists = vi.hoisted(() => vi.fn())
 
 vi.mock('../../db/writers/threads-writer', () => ({
   writeThread: mockWriteThread,
+  writeThreadMessages: vi.fn(() => true),
+  writeThreadMetadata: vi.fn(() => true),
+  appendMessageToThread: vi.fn(() => true),
   deleteThreadFromDb: vi.fn(),
   clearAllThreadsFromDb: vi.fn(),
   writeActiveThread: mockWriteActiveThread,
@@ -18,6 +22,7 @@ vi.mock('../../db/writers/threads-writer', () => ({
 }))
 
 vi.mock('../../db/readers/threads-reader', () => ({
+  threadExists: mockThreadExists,
   readThread: mockReadThread,
   readThreadSummaries: vi.fn(() => ({ threads: [], nextCursor: null })),
   readThreadSummary: vi.fn(() => null),
@@ -81,12 +86,7 @@ describe('getThreadMessagesForTransport', () => {
 
 describe('ensureThreadExists', () => {
   it('returns the existing thread id and sets it active when the row already exists', () => {
-    mockReadThread.mockReturnValue({
-      id: 'existing-thread',
-      messages: [],
-      lastEditTimestamp: 0,
-      createdAt: 0,
-    })
+    mockThreadExists.mockReturnValue(true)
 
     const result = ensureThreadExists('existing-thread', 'Some title')
 
@@ -100,7 +100,7 @@ describe('ensureThreadExists', () => {
   })
 
   it('promotes a draft id by creating the row with that exact id', () => {
-    mockReadThread.mockReturnValue(null)
+    mockThreadExists.mockReturnValue(false)
 
     const result = ensureThreadExists('draft-id')
 
@@ -116,7 +116,7 @@ describe('ensureThreadExists', () => {
   })
 
   it('falls back to a generated id when none is provided', () => {
-    mockReadThread.mockReturnValue(null)
+    mockThreadExists.mockReturnValue(false)
 
     const result = ensureThreadExists(undefined, 'My title')
 
@@ -132,7 +132,7 @@ describe('ensureThreadExists', () => {
   })
 
   it('surfaces createThread failures', () => {
-    mockReadThread.mockReturnValue(null)
+    mockThreadExists.mockReturnValue(false)
     mockWriteThread.mockImplementation(() => {
       throw new Error('disk full')
     })

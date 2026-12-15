@@ -1,6 +1,9 @@
 import { Context, Effect, Layer } from 'effect'
 import {
   writeThread,
+  writeThreadMessages,
+  writeThreadMetadata,
+  appendMessageToThread,
   deleteThreadFromDb,
   clearAllThreadsFromDb,
   writeActiveThread,
@@ -8,9 +11,11 @@ import {
   writeThreadEnabledMcpTools,
   writeThreadEnabledSkills,
   writeThreadArchived,
+  type WriteThreadMessagesOptions,
 } from '../../db/writers/threads-writer'
 import { writeThreadAgentId } from '../../db/writers/agents-writer'
 import {
+  threadExists,
   readThread,
   readThreadSummaries,
   readThreadSummary,
@@ -27,6 +32,7 @@ import type {
   ChatSettingsThread,
   ListThreadsOptions,
   ThreadMessage,
+  ThreadUpdates,
 } from './types'
 
 function wrapSync<A>(
@@ -48,6 +54,9 @@ function wrapSync<A>(
 }
 
 const makeThreadsRepository = Effect.sync(() => ({
+  threadExists: (threadId: string) =>
+    wrapSync('threadExists', () => threadExists(threadId)),
+
   readThread: (threadId: string) =>
     wrapSync('readThread', () => readThread(threadId)),
 
@@ -137,8 +146,10 @@ const makeThreadsRepository = Effect.sync(() => ({
 
   ensureRow: (threadId: string) =>
     Effect.gen(function* () {
-      const existing = yield* wrapSync('readThread', () => readThread(threadId))
-      if (existing) return
+      const exists = yield* wrapSync('threadExists', () =>
+        threadExists(threadId)
+      )
+      if (exists) return
       const now = Date.now()
       yield* wrapSync('writeThread', () => {
         writeThread({
@@ -150,10 +161,15 @@ const makeThreadsRepository = Effect.sync(() => ({
       })
     }),
 
-  updateMessages: (threadId: string, messages: ThreadMessage[]) =>
+  updateThreadMetadata: (
+    threadId: string,
+    updates: Omit<ThreadUpdates, 'messages'>
+  ) =>
     Effect.gen(function* () {
-      const existing = yield* wrapSync('readThread', () => readThread(threadId))
-      if (!existing) {
+      const updated = yield* wrapSync('writeThreadMetadata', () =>
+        writeThreadMetadata(threadId, updates)
+      )
+      if (!updated) {
         return yield* Effect.fail(
           new ThreadNotFoundError({
             threadId,
@@ -161,14 +177,40 @@ const makeThreadsRepository = Effect.sync(() => ({
           })
         )
       }
-      const updated: ChatSettingsThread = {
-        ...existing,
-        messages,
-        lastEditTimestamp: Date.now(),
+    }),
+
+  appendMessage: (threadId: string, message: ThreadMessage) =>
+    Effect.gen(function* () {
+      const appended = yield* wrapSync('appendMessageToThread', () =>
+        appendMessageToThread(threadId, message)
+      )
+      if (!appended) {
+        return yield* Effect.fail(
+          new ThreadNotFoundError({
+            threadId,
+            userMessage: 'Thread not found',
+          })
+        )
       }
-      yield* wrapSync('writeThread', () => {
-        writeThread(updated)
-      })
+    }),
+
+  updateMessages: (
+    threadId: string,
+    messages: ThreadMessage[],
+    options?: WriteThreadMessagesOptions
+  ) =>
+    Effect.gen(function* () {
+      const updated = yield* wrapSync('writeThreadMessages', () =>
+        writeThreadMessages(threadId, messages, options)
+      )
+      if (!updated) {
+        return yield* Effect.fail(
+          new ThreadNotFoundError({
+            threadId,
+            userMessage: 'Thread not found',
+          })
+        )
+      }
     }),
 }))
 

@@ -5,11 +5,15 @@ import { installChatTestRuntimeHooks } from '../runtime/test-runtime'
 const mockWriteThread = vi.hoisted(() => vi.fn())
 const mockWriteActiveThread = vi.hoisted(() => vi.fn())
 const mockReadThread = vi.hoisted(() => vi.fn())
+const mockThreadExists = vi.hoisted(() => vi.fn())
 const mockWriteThreadArchived = vi.hoisted(() => vi.fn(() => true))
 const mockReadActiveThreadId = vi.hoisted(() => vi.fn())
 
 vi.mock('../../db/writers/threads-writer', () => ({
   writeThread: mockWriteThread,
+  writeThreadMessages: vi.fn(() => true),
+  writeThreadMetadata: vi.fn(() => true),
+  appendMessageToThread: vi.fn(() => true),
   deleteThreadFromDb: vi.fn(),
   clearAllThreadsFromDb: vi.fn(),
   writeActiveThread: mockWriteActiveThread,
@@ -20,6 +24,7 @@ vi.mock('../../db/writers/threads-writer', () => ({
 }))
 
 vi.mock('../../db/readers/threads-reader', () => ({
+  threadExists: mockThreadExists,
   readThread: mockReadThread,
   readThreadSummaries: vi.fn(() => ({ threads: [], nextCursor: null })),
   readThreadSummary: vi.fn(() => null),
@@ -66,7 +71,7 @@ beforeEach(() => {
 
 describe('createThread', () => {
   it('writes a row with a generated id when no explicit id is provided', () => {
-    mockReadThread.mockReturnValue(null)
+    mockThreadExists.mockReturnValue(false)
 
     const result = createThread('Hello')
 
@@ -74,28 +79,25 @@ describe('createThread', () => {
     expect(result.threadId).toMatch(/^thread_/)
     expect(mockWriteThread).toHaveBeenCalledTimes(1)
     expect(mockWriteActiveThread).toHaveBeenCalledWith(result.threadId)
+    expect(mockThreadExists).not.toHaveBeenCalled()
     expect(mockReadThread).not.toHaveBeenCalled()
   })
 
   it('writes a row with the explicit id when the row does not exist', () => {
-    mockReadThread.mockReturnValue(null)
+    mockThreadExists.mockReturnValue(false)
 
     const result = createThread(undefined, [], 'thread_draft_42')
 
     expect(result).toEqual({ success: true, threadId: 'thread_draft_42' })
-    expect(mockReadThread).toHaveBeenCalledWith('thread_draft_42')
+    expect(mockThreadExists).toHaveBeenCalledWith('thread_draft_42')
+    expect(mockReadThread).not.toHaveBeenCalled()
     expect(mockWriteThread).toHaveBeenCalledTimes(1)
     const written = mockWriteThread.mock.calls[0]?.[0]
     expect(written.id).toBe('thread_draft_42')
   })
 
   it('refuses to overwrite an existing row when an explicit id collides', () => {
-    mockReadThread.mockReturnValue({
-      id: 'thread_draft_42',
-      messages: [{ id: 'm1', role: 'user', parts: [] }],
-      lastEditTimestamp: 0,
-      createdAt: 0,
-    })
+    mockThreadExists.mockReturnValue(true)
 
     const result = createThread(undefined, [], 'thread_draft_42')
 

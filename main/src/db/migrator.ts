@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { getDb, setDbWritable } from './database'
+import { repairDirtySearchIndexes } from './writers/threads-writer'
 import log from '../logger'
 import { withDbSpan, captureDbReadOnly } from './telemetry'
 
@@ -79,6 +80,13 @@ export function runMigrations(): void {
           )
         })()
         log.info(`[DB] Migration applied: ${migration.name}`)
+      }
+
+      const repairedIndexes = repairDirtySearchIndexes()
+      if (repairedIndexes > 0) {
+        log.info(
+          `[DB] Repaired ${repairedIndexes} dirty thread search index(es)`
+        )
       }
     }
   )
