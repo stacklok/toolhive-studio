@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, it, expect, vi } from 'vitest'
 import { validateCliAlignment } from '../validate-cli-alignment'
 
@@ -51,12 +52,73 @@ describe('validateCliAlignment', () => {
     await expect(validateCliAlignment('/')).resolves.toBeUndefined()
   })
 
-  it('does nothing when validation result is null', async () => {
+  it('does not cache null validation results so subsequent actionable results still redirect', async () => {
+    const queryClient = new QueryClient()
+    const getValidationResult = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ status: 'symlink-broken' })
     window.electronAPI.cliAlignment = {
       ...window.electronAPI.cliAlignment,
-      getValidationResult: vi.fn().mockResolvedValue(null),
+      getValidationResult,
     }
 
-    await expect(validateCliAlignment('/')).resolves.toBeUndefined()
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    await expect(validateCliAlignment('/', queryClient)).rejects.toMatchObject({
+      options: { to: '/cli-issue' },
+    })
+    expect(getValidationResult).toHaveBeenCalledTimes(2)
+  })
+
+  it('re-checks CLI alignment when Settings invalidates cli-validation-result', async () => {
+    const queryClient = new QueryClient()
+    const getValidationResult = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'valid' })
+      .mockResolvedValueOnce({ status: 'external-cli-found' })
+    window.electronAPI.cliAlignment = {
+      ...window.electronAPI.cliAlignment,
+      getValidationResult,
+    }
+
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    // Cached on second navigation without invalidation
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    expect(getValidationResult).toHaveBeenCalledTimes(1)
+
+    await queryClient.invalidateQueries({
+      queryKey: ['cli-validation-result'],
+    })
+
+    await expect(validateCliAlignment('/', queryClient)).rejects.toMatchObject({
+      options: { to: '/cli-issue' },
+    })
+    expect(getValidationResult).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not cache actionable failures so navigation after repair or re-check succeeds', async () => {
+    const queryClient = new QueryClient()
+    const getValidationResult = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'symlink-broken' })
+      .mockResolvedValueOnce({ status: 'valid' })
+    window.electronAPI.cliAlignment = {
+      ...window.electronAPI.cliAlignment,
+      getValidationResult,
+    }
+
+    await expect(validateCliAlignment('/', queryClient)).rejects.toMatchObject({
+      options: { to: '/cli-issue' },
+    })
+    await expect(
+      validateCliAlignment('/', queryClient)
+    ).resolves.toBeUndefined()
+    expect(getValidationResult).toHaveBeenCalledTimes(2)
   })
 })

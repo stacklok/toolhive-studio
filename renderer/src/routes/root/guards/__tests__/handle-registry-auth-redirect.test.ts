@@ -182,4 +182,39 @@ describe('handleRegistryAuthRedirect', () => {
 
     expect(queryClient.getQueryData(REGISTRY_PENDING_TOAST_KEY)).toBeUndefined()
   })
+
+  it('caches healthy registry check across subsequent navigations', async () => {
+    mockGetRegistry.mockClear()
+    window.electronAPI.getToolhiveStatus = vi
+      .fn()
+      .mockResolvedValue(healthyStatus)
+
+    await handleRegistryAuthRedirect(queryClient, '/')
+    await handleRegistryAuthRedirect(queryClient, '/skills')
+
+    expect(window.electronAPI.getToolhiveStatus).toHaveBeenCalledTimes(1)
+    expect(mockGetRegistry).toHaveBeenCalledTimes(1)
+  })
+
+  it('re-checks registry auth after the 15s stale window expires', async () => {
+    vi.useFakeTimers()
+    try {
+      mockGetRegistry.mockClear()
+      window.electronAPI.getToolhiveStatus = vi
+        .fn()
+        .mockResolvedValue(healthyStatus)
+
+      await handleRegistryAuthRedirect(queryClient, '/')
+      expect(window.electronAPI.getToolhiveStatus).toHaveBeenCalledTimes(1)
+      expect(mockGetRegistry).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(15_001)
+      await handleRegistryAuthRedirect(queryClient, '/skills')
+
+      expect(window.electronAPI.getToolhiveStatus).toHaveBeenCalledTimes(2)
+      expect(mockGetRegistry).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

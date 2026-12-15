@@ -7,6 +7,7 @@ import type {
 } from '@common/api/generated/types.gen'
 import {
   getApiV1BetaRegistryQueryKey,
+  getApiV1BetaRegistryByNameQueryKey,
   getApiV1BetaRegistryByNameServersQueryKey,
 } from '@common/api/generated/@tanstack/react-query.gen'
 import {
@@ -15,6 +16,7 @@ import {
   putApiV1BetaRegistryByName,
 } from '@common/api/generated/sdk.gen'
 import { useToastMutation } from '@/common/hooks/use-toast-mutation'
+import { REGISTRY_AUTH_CHECKED_KEY } from '@/routes/root/guards/handle-registry-auth-redirect'
 import type { RegistryFormData } from './schema'
 import { mapFormTypeToResponseType, REGISTRY_FORM_TYPE } from './utils'
 import { delay } from '@utils/delay'
@@ -109,6 +111,22 @@ function buildRegistryBody(
   return { api_url: source, allow_private_ip: true, ...(auth ? { auth } : {}) }
 }
 
+function clearRegistryCaches(queryClient: ReturnType<typeof useQueryClient>) {
+  queryClient.removeQueries({
+    queryKey: REGISTRY_AUTH_CHECKED_KEY,
+  })
+  queryClient.removeQueries({
+    queryKey: getApiV1BetaRegistryByNameQueryKey({
+      path: REGISTRY_DEFAULT_PATH,
+    }),
+  })
+  queryClient.removeQueries({
+    queryKey: getApiV1BetaRegistryByNameServersQueryKey({
+      path: REGISTRY_DEFAULT_PATH,
+    }),
+  })
+}
+
 export function useRegistryUpdateMutation() {
   const queryClient = useQueryClient()
 
@@ -122,7 +140,19 @@ export function useRegistryUpdateMutation() {
       const body = buildRegistryBody(data, auth)
 
       await delay(300)
-      await putRegistry(body, type)
+      try {
+        await putRegistry(body, type)
+      } catch (error) {
+        await queryClient.invalidateQueries({
+          queryKey: getApiV1BetaRegistryQueryKey(),
+        })
+        throw error
+      } finally {
+        // The backend may persist a partial registry update before PUT
+        // validation or subsequent login fails, so always evict cached
+        // registry auth/info/servers.
+        clearRegistryCaches(queryClient)
+      }
 
       if (auth) {
         await authenticateWithRegistry(queryClient)
@@ -137,11 +167,7 @@ export function useRegistryUpdateMutation() {
         })
       }
 
-      queryClient.removeQueries({
-        queryKey: getApiV1BetaRegistryByNameServersQueryKey({
-          path: REGISTRY_DEFAULT_PATH,
-        }),
-      })
+      clearRegistryCaches(queryClient)
     },
     successMsg: 'Registry updated successfully',
     errorMsg: (e) => {

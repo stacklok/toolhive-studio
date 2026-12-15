@@ -27,8 +27,14 @@ import { client } from '@common/api/generated/client.gen'
 import * as Sentry from '@sentry/electron/renderer'
 import log from 'electron-log/renderer'
 
+const HEALTH_CHECK_STALE_TIME_MS = 5_000
+const HEALTH_CHECK_GC_TIME_MS = 60_000
+
 /**
  * Calls GET /health to verify the backend API is responsive.
+ * Caches healthy responses briefly in the query client so normal in-app
+ * navigation does not block on a fresh IPC + UNIX socket round-trip on every
+ * route transition; failures are not cached.
  * On failure, collects diagnostic context (container engine status, client
  * config, process state) and reports to Sentry when the failure is caused by
  * infrastructure issues (ToolHive not running, container engine unavailable,
@@ -39,20 +45,21 @@ import log from 'electron-log/renderer'
  */
 export async function checkHealth(queryClient: QueryClient): Promise<void> {
   try {
-    await queryClient.ensureQueryData({
+    await queryClient.fetchQuery({
       queryKey: ['health'],
       queryFn: () => getHealth({ throwOnError: true }),
       retry: 2,
       retryDelay: 200,
-      staleTime: 0,
-      gcTime: 0,
+      staleTime: HEALTH_CHECK_STALE_TIME_MS,
+      gcTime: HEALTH_CHECK_GC_TIME_MS,
     })
   } catch (error) {
     // Re-fetch status to capture errors that occurred after the initial check
     // (e.g. "already running" detected via stderr after process was spawned)
-    const freshStatus = await window.electronAPI.getToolhiveStatus()
-    const containerEngineStatus =
-      await window.electronAPI.checkContainerEngine()
+    const [freshStatus, containerEngineStatus] = await Promise.all([
+      window.electronAPI.getToolhiveStatus(),
+      window.electronAPI.checkContainerEngine(),
+    ])
     const clientConfig = client.getConfig()
 
     log.error(
