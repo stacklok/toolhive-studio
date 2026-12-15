@@ -59,6 +59,23 @@ describe('checkHealth', () => {
     expect(getHealth).toHaveBeenCalledTimes(1)
   })
 
+  it('re-fetches health after the 5s stale window expires', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(getHealth).mockClear()
+      vi.mocked(getHealth).mockResolvedValue({ status: 'ok' } as never)
+
+      await checkHealth(queryClient)
+      expect(getHealth).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(5_001)
+      await checkHealth(queryClient)
+      expect(getHealth).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('throws with structured health metadata when health check fails', async () => {
     const fetchError = new Error('fetch failed')
     vi.mocked(getHealth).mockRejectedValue(fetchError)

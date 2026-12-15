@@ -8,14 +8,12 @@ import {
 
 export const Route = createFileRoute('/(registry)/registry')({
   loader: async ({ context: { queryClient } }) => {
-    const serversPromise = queryClient.ensureQueryData({
-      ...getRegistryServersQueryOptions(),
-      revalidateIfStale: true,
-    })
-    const registryPromise = queryClient.ensureQueryData({
-      ...getRegistryInfoQueryOptions(),
-      revalidateIfStale: true,
-    })
+    const serversPromise = queryClient.fetchQuery(
+      getRegistryServersQueryOptions()
+    )
+    const registryPromise = queryClient.fetchQuery(
+      getRegistryInfoQueryOptions()
+    )
     return Promise.all([serversPromise, registryPromise])
   },
   component: RegistryRouteComponent,
