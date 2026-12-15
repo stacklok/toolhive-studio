@@ -424,4 +424,60 @@ describe('thv-llm proxy manager', () => {
       modelCount: 0,
     })
   })
+
+  it('reports error instead of ready when /models times out after a prior successful listing', async () => {
+    mockReachableProxy(['gpt-4.1'])
+    const initialStatus = await getGatewayStatus(deps)
+    expect(initialStatus.authState).toBe('ready')
+    expect(getLastKnownGatewayModels()).toEqual(['gpt-4.1'])
+
+    const timeoutError = new Error('The operation timed out')
+    timeoutError.name = 'TimeoutError'
+    gatewayFetchMock.mockRejectedValue(timeoutError)
+
+    const status = await getGatewayStatus(deps)
+    expect(status).toMatchObject({
+      proxyRunning: true,
+      authState: 'error',
+      modelCount: 1,
+      error: 'The operation timed out',
+    })
+
+    const warmup = await warmupGatewayAuth(deps, { skipEnsure: true })
+    expect(warmup).toEqual({
+      ready: false,
+      authState: 'error',
+      modelCount: 0,
+      error: 'The operation timed out',
+    })
+
+    // Cached models remain available for display in fetchGatewayModels
+    await expect(
+      fetchGatewayModels('http://127.0.0.1:14000/v1')
+    ).resolves.toEqual({
+      models: ['gpt-4.1'],
+      authRequired: false,
+      error: 'The operation timed out',
+    })
+  })
+
+  it('reports error instead of ready when /models returns malformed JSON after cached models exist', async () => {
+    mockReachableProxy(['gpt-4.1'])
+    await getGatewayStatus(deps)
+
+    gatewayFetchMock.mockResolvedValue(
+      new Response('not-json', { status: 200 })
+    )
+
+    const status = await getGatewayStatus(deps)
+    expect(status.proxyRunning).toBe(true)
+    expect(status.authState).toBe('error')
+    expect(status.error).toBeTruthy()
+    expect(status.modelCount).toBe(1)
+
+    const warmup = await warmupGatewayAuth(deps, { skipEnsure: true })
+    expect(warmup.ready).toBe(false)
+    expect(warmup.authState).toBe('error')
+    expect(warmup.error).toBeTruthy()
+  })
 })

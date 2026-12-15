@@ -34,7 +34,7 @@ export async function enrichGatewayChatRequest(
     )
   }
 
-  const warmup = await warmupGatewayAuth()
+  const warmup = await warmupGatewayAuth(undefined, { skipEnsure: true })
   if (!warmup.ready) {
     throw new Error(
       warmup.error ??

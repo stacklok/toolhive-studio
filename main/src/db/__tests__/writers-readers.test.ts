@@ -700,6 +700,45 @@ describe('mcp app ui metadata writer/reader', () => {
     clearAllMcpAppUiMetadata()
     expect(readAllMcpAppUiMetadata()).toEqual({})
   })
+
+  it('skips DELETE and INSERT when metadata entries are unchanged', () => {
+    const entries = {
+      server1_toolA: {
+        serverName: 'server1',
+        resourceUri: 'ui://server1/toolA',
+      },
+    }
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    try {
+      replaceAllMcpAppUiMetadata(entries)
+      const firstUpdatedAt = (
+        testDb
+          .prepare(
+            'SELECT updated_at FROM mcp_app_ui_metadata WHERE tool_name = ?'
+          )
+          .get('server1_toolA') as { updated_at: number }
+      ).updated_at
+
+      nowSpy.mockReturnValue(20_000)
+      const prepareSpy = vi.spyOn(testDb, 'prepare')
+      replaceAllMcpAppUiMetadata(entries)
+
+      const preparedSql = prepareSpy.mock.calls.map(([sql]) => String(sql))
+      expect(preparedSql.some((sql) => /DELETE|INSERT/i.test(sql))).toBe(false)
+      prepareSpy.mockRestore()
+
+      const secondUpdatedAt = (
+        testDb
+          .prepare(
+            'SELECT updated_at FROM mcp_app_ui_metadata WHERE tool_name = ?'
+          )
+          .get('server1_toolA') as { updated_at: number }
+      ).updated_at
+      expect(secondUpdatedAt).toBe(firstUpdatedAt)
+    } finally {
+      nowSpy.mockRestore()
+    }
+  })
 })
 
 describe('incremental thread writers and existence check', () => {

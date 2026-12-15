@@ -6,6 +6,7 @@ import type { ChatSettings } from '../types'
 import { trackEvent } from '@/common/lib/analytics'
 import { isGatewayProvider, THV_LLM_PROVIDER_ID } from '../lib/gateway-provider'
 import { ensureGatewayReady } from '../hooks/use-llm-gateway'
+import { CHAT_PROVIDERS_QUERY_KEY } from '../hooks/use-available-models'
 import { LlmGatewayLoginModal } from './llm-gateway-login-modal'
 
 interface ModelSelectorProps {
@@ -82,6 +83,9 @@ export function ModelSelector({
     try {
       await applySelection(selection)
       void queryClient.invalidateQueries({
+        queryKey: CHAT_PROVIDERS_QUERY_KEY,
+      })
+      void queryClient.invalidateQueries({
         queryKey: ['chat', 'availableModels'],
       })
     } catch (error) {
@@ -104,6 +108,9 @@ export function ModelSelector({
       setLoginModalOpen(false)
       setPendingSelection(null)
       await applySelection(pendingSelection)
+      void queryClient.invalidateQueries({
+        queryKey: CHAT_PROVIDERS_QUERY_KEY,
+      })
       void queryClient.invalidateQueries({
         queryKey: ['chat', 'availableModels'],
       })

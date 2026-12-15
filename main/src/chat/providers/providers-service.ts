@@ -19,10 +19,14 @@ import {
 } from './thv-llm'
 import { buildLoopbackBaseURL, effectiveListenPort } from './thv-llm/url'
 
+const LOCAL_PROVIDER_TIMEOUT_MS = 3_000
+const OPENROUTER_TIMEOUT_MS = 5_000
+
 async function fetchOllamaModels(baseURL?: string): Promise<string[]> {
   if (!baseURL || !baseURL.trim()) return []
   const response = await fetch(`${baseURL}/api/tags`, {
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(LOCAL_PROVIDER_TIMEOUT_MS),
   })
   if (!response.ok) {
     throw new Error(`Failed to fetch Ollama models: ${response.statusText}`)
@@ -35,6 +39,7 @@ async function fetchLMStudioModels(baseURL?: string): Promise<string[]> {
   if (!baseURL || !baseURL.trim()) return []
   const response = await fetch(`${baseURL}/api/v1/models`, {
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(LOCAL_PROVIDER_TIMEOUT_MS),
   })
   if (!response.ok) {
     throw new Error(`Failed to fetch LM Studio models: ${response.statusText}`)
@@ -74,6 +79,7 @@ async function fetchThvLlmModels(baseURL?: string): Promise<string[]> {
 async function fetchOpenRouterModels(): Promise<string[]> {
   const response = await fetch('https://openrouter.ai/api/v1/models', {
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
   })
   if (!response.ok) {
     return CHAT_PROVIDER_INFO.find((p) => p.id === 'openrouter')?.models || []
@@ -164,110 +170,119 @@ const makeProvidersService = Effect.gen(function* () {
           models: string[]
         }>
 
-        const ollamaIndex = providers.findIndex((p) => p.id === 'ollama')
-        if (ollamaIndex !== -1) {
+        const discoverOllama = Effect.gen(function* () {
+          const ollamaIndex = providers.findIndex((p) => p.id === 'ollama')
+          if (ollamaIndex === -1) return
           const ollamaSettings = yield* settings.getChatSettings('ollama')
           const baseURL =
             'endpointURL' in ollamaSettings
               ? ollamaSettings.endpointURL
               : DEFAULT_OLLAMA_URL
-          try {
-            const ollamaModels = yield* Effect.tryPromise({
-              try: () => fetchOllamaModels(baseURL),
-              catch: (cause) => cause,
+          const ollamaModels = yield* Effect.tryPromise({
+            try: () => fetchOllamaModels(baseURL),
+            catch: (cause) => cause,
+          }).pipe(
+            Effect.catch((error) => {
+              log.error('Failed to fetch Ollama models:', error)
+              return Effect.succeed(null)
             })
-            const original = providers[ollamaIndex]
-            if (original) {
-              providers[ollamaIndex] = {
-                id: original.id,
-                name: original.name,
-                models: ollamaModels,
-              }
+          )
+          const original = providers[ollamaIndex]
+          if (original && ollamaModels) {
+            providers[ollamaIndex] = {
+              id: original.id,
+              name: original.name,
+              models: ollamaModels,
             }
-          } catch (error) {
-            log.error('Failed to fetch Ollama models:', error)
           }
-        }
+        })
 
-        const lmstudioIndex = providers.findIndex((p) => p.id === 'lmstudio')
-        if (lmstudioIndex !== -1) {
+        const discoverLmStudio = Effect.gen(function* () {
+          const lmstudioIndex = providers.findIndex((p) => p.id === 'lmstudio')
+          if (lmstudioIndex === -1) return
           const lmstudioSettings = yield* settings.getChatSettings('lmstudio')
           const baseURL =
             'endpointURL' in lmstudioSettings
               ? lmstudioSettings.endpointURL
               : DEFAULT_LMSTUDIO_URL
-          try {
-            const lmstudioModels = yield* Effect.tryPromise({
-              try: () => fetchLMStudioModels(baseURL),
-              catch: (cause) => cause,
+          const lmstudioModels = yield* Effect.tryPromise({
+            try: () => fetchLMStudioModels(baseURL),
+            catch: (cause) => cause,
+          }).pipe(
+            Effect.catch((error) => {
+              log.error('Failed to fetch LM Studio models:', error)
+              return Effect.succeed(null)
             })
-            const original = providers[lmstudioIndex]
-            if (original) {
-              providers[lmstudioIndex] = {
-                id: original.id,
-                name: original.name,
-                models: lmstudioModels,
-              }
+          )
+          const original = providers[lmstudioIndex]
+          if (original && lmstudioModels) {
+            providers[lmstudioIndex] = {
+              id: original.id,
+              name: original.name,
+              models: lmstudioModels,
             }
-          } catch (error) {
-            log.error('Failed to fetch LM Studio models:', error)
           }
-        }
+        })
 
-        const openRouterIndex = providers.findIndex(
-          (p) => p.id === 'openrouter'
-        )
-        if (openRouterIndex !== -1) {
+        const discoverOpenRouter = Effect.gen(function* () {
+          const openRouterIndex = providers.findIndex(
+            (p) => p.id === 'openrouter'
+          )
+          if (openRouterIndex === -1) return
           const openRouterSettings =
             yield* settings.getChatSettings('openrouter')
-          if (
+          if (!(
             'apiKey' in openRouterSettings &&
             typeof openRouterSettings.apiKey === 'string' &&
             openRouterSettings.apiKey.trim() !== ''
-          ) {
-            try {
-              const openRouterModels = yield* Effect.tryPromise({
-                try: () => fetchOpenRouterModels(),
-                catch: (cause) => cause,
-              })
-              const original = providers[openRouterIndex]
-              if (original) {
-                providers[openRouterIndex] = {
-                  id: original.id,
-                  name: original.name,
-                  models: openRouterModels,
-                }
-              }
-            } catch (error) {
+          )) {
+            return
+          }
+          const openRouterModels = yield* Effect.tryPromise({
+            try: () => fetchOpenRouterModels(),
+            catch: (cause) => cause,
+          }).pipe(
+            Effect.catch((error) => {
               log.error(
                 'Failed to fetch OpenRouter models, using fallback:',
                 error
               )
+              return Effect.succeed(null)
+            })
+          )
+          const original = providers[openRouterIndex]
+          if (original && openRouterModels) {
+            providers[openRouterIndex] = {
+              id: original.id,
+              name: original.name,
+              models: openRouterModels,
             }
           }
-        }
+        })
 
-        const llmConfig = yield* Effect.tryPromise({
-          try: () => readLlmConfig(),
-          catch: (cause) => cause,
-        }).pipe(Effect.catch(() => Effect.succeed(null)))
+        const discoverThvLlm = Effect.gen(function* () {
+          const thvLlmIndex = providers.findIndex(
+            (p) => p.id === THV_LLM_PROVIDER_ID
+          )
+          if (thvLlmIndex === -1) return
 
-        const gatewaySettings =
-          yield* settings.getChatSettings(THV_LLM_PROVIDER_ID)
-        const playgroundEnabled = Boolean(
-          'endpointURL' in gatewaySettings && gatewaySettings.endpointURL.trim()
-        )
+          // Check opt-in before spawning `thv llm config show` CLI subprocess.
+          const gatewaySettings =
+            yield* settings.getChatSettings(THV_LLM_PROVIDER_ID)
+          const playgroundEnabled = Boolean(
+            'endpointURL' in gatewaySettings &&
+            gatewaySettings.endpointURL.trim()
+          )
+          if (!playgroundEnabled) return
 
-        const thvLlmIndex = providers.findIndex(
-          (p) => p.id === THV_LLM_PROVIDER_ID
-        )
-        if (
-          thvLlmIndex !== -1 &&
-          playgroundEnabled &&
-          isLlmConfigured(llmConfig)
-        ) {
+          const llmConfig = yield* Effect.tryPromise({
+            try: () => readLlmConfig(),
+            catch: (cause) => cause,
+          }).pipe(Effect.catch(() => Effect.succeed(null)))
+
+          if (!isLlmConfigured(llmConfig)) return
+
           const baseURL = buildLoopbackBaseURL(effectiveListenPort(llmConfig))
-
           const gatewayModels = baseURL
             ? yield* Effect.tryPromise({
                 try: () => fetchThvLlmModels(baseURL),
@@ -288,7 +303,17 @@ const makeProvidersService = Effect.gen(function* () {
               models: gatewayModels,
             }
           }
-        }
+        })
+
+        yield* Effect.all(
+          [
+            discoverOllama,
+            discoverLmStudio,
+            discoverOpenRouter,
+            discoverThvLlm,
+          ],
+          { concurrency: 'unbounded' }
+        )
 
         return providers
       }),
