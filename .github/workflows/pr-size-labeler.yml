@@ -1,8 +1,18 @@
 name: PR Size Labeler
 
 on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
+  # GitHub restricts `pull_request_target` on public repositories by default.
+  # Trigger via `workflow_run` on "On PR" (which runs on `pull_request` default
+  # types: opened, synchronize, reopened) so this workflow runs from the default
+  # branch with `pull-requests: write` for both same-repo and fork PRs, without
+  # checking out untrusted code or passing untrusted artifacts.
+  workflow_run:
+    workflows: ['On PR']
+    types: [requested]
+
+concurrency:
+  group: pr-size-labeler-${{ github.event.workflow_run.head_repository.full_name || github.event.workflow_run.id }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -10,77 +20,107 @@ permissions:
 
 jobs:
   label-pr:
+    if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Get PR files
-        id: pr-files
+      - name: Calculate and apply size label
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
-            const pr = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: context.payload.pull_request.number
-            });
+            const run = context.payload.workflow_run;
+            const { owner, repo } = context.repo;
+            const repoId = context.payload.repository.id;
 
-            const additions = pr.data.additions;
-            const deletions = pr.data.deletions;
-            const totalChanges = additions + deletions;
+            // Fast path: workflow_run.pull_requests is populated for most same-repo PRs,
+            // though empty for fork PRs (and can occasionally include PRs from other repos).
+            let pullNumbers = (run.pull_requests || [])
+              .filter((pr) => pr.base?.repo?.id === repoId)
+              .map((pr) => pr.number);
 
-            console.log(`Additions: ${additions}`);
-            console.log(`Deletions: ${deletions}`);
-            console.log(`Total changes: ${totalChanges}`);
+            // Fallback for fork PRs and same-repo PRs where pull_requests is empty.
+            if (pullNumbers.length === 0) {
+              const headOwner = run.head_repository?.owner?.login;
+              const headBranch = run.head_branch;
+              if (!headOwner || !headBranch) {
+                console.log('Missing head repository or branch on workflow_run; skipping.');
+                return;
+              }
 
-            return totalChanges;
-
-      - name: Apply size label
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
-        with:
-          script: |
-            const totalChanges = ${{ steps.pr-files.outputs.result }};
-
-            // Define size thresholds
-            let sizeLabel;
-            if (totalChanges < 100) {
-              sizeLabel = 'size/XS';
-            } else if (totalChanges < 300) {
-              sizeLabel = 'size/S';
-            } else if (totalChanges < 600) {
-              sizeLabel = 'size/M';
-            } else if (totalChanges < 1000) {
-              sizeLabel = 'size/L';
-            } else {
-              sizeLabel = 'size/XL';
-            }
-
-            console.log(`PR size: ${totalChanges} lines changed -> Label: ${sizeLabel}`);
-
-            // Get existing labels
-            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.payload.pull_request.number
-            });
-
-            // Remove old size labels
-            const sizeLabels = ['size/XS', 'size/S', 'size/M', 'size/L', 'size/XL'];
-            const labelsToRemove = labels
-              .map(label => label.name)
-              .filter(name => sizeLabels.includes(name) && name !== sizeLabel);
-
-            for (const labelToRemove of labelsToRemove) {
-              await github.rest.issues.removeLabel({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.payload.pull_request.number,
-                name: labelToRemove
+              const { data: pulls } = await github.rest.pulls.list({
+                owner,
+                repo,
+                state: 'open',
+                head: `${headOwner}:${headBranch}`,
+                per_page: 100,
               });
+
+              const matchingSha = pulls.filter((pr) => pr.head.sha === run.head_sha);
+              const targetPulls = matchingSha.length > 0 ? matchingSha : pulls;
+              pullNumbers = targetPulls.map((pr) => pr.number);
             }
 
-            // Add new size label
-            await github.rest.issues.addLabels({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.payload.pull_request.number,
-              labels: [sizeLabel]
-            });
+            if (pullNumbers.length === 0) {
+              console.log(`No open PR found for ${run.head_branch} (${run.head_sha}); skipping.`);
+              return;
+            }
+
+            const sizeLabels = ['size/XS', 'size/S', 'size/M', 'size/L', 'size/XL'];
+
+            for (const pullNumber of [...new Set(pullNumbers)]) {
+              const { data: pr } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+
+              const additions = pr.additions;
+              const deletions = pr.deletions;
+              const totalChanges = additions + deletions;
+
+              let sizeLabel;
+              if (totalChanges < 100) {
+                sizeLabel = 'size/XS';
+              } else if (totalChanges < 300) {
+                sizeLabel = 'size/S';
+              } else if (totalChanges < 600) {
+                sizeLabel = 'size/M';
+              } else if (totalChanges < 1000) {
+                sizeLabel = 'size/L';
+              } else {
+                sizeLabel = 'size/XL';
+              }
+
+              console.log(
+                `PR #${pullNumber}: +${additions} -${deletions} (${totalChanges} total) -> ${sizeLabel}`
+              );
+
+              const { data: existingLabels } = await github.rest.issues.listLabelsOnIssue({
+                owner,
+                repo,
+                issue_number: pullNumber,
+                per_page: 100,
+              });
+
+              const existingNames = existingLabels.map((label) => label.name);
+              const labelsToRemove = existingNames.filter(
+                (name) => sizeLabels.includes(name) && name !== sizeLabel
+              );
+
+              for (const labelToRemove of labelsToRemove) {
+                await github.rest.issues.removeLabel({
+                  owner,
+                  repo,
+                  issue_number: pullNumber,
+                  name: labelToRemove,
+                });
+              }
+
+              if (!existingNames.includes(sizeLabel)) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: pullNumber,
+                  labels: [sizeLabel],
+                });
+              }
+            }
