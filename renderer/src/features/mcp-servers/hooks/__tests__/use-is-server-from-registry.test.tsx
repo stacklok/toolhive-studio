@@ -2,6 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useIsServerFromRegistry } from '../use-is-server-from-registry'
+import { recordRequests } from '@/common/mocks/node'
 import { mockedGetApiV1BetaWorkloadsByName } from '@mocks/fixtures/workloads_name/get'
 import { mockedGetApiV1BetaRegistryByNameServers } from '@mocks/fixtures/registry_name_servers/get'
 import type { CoreWorkload } from '@common/api/generated/types.gen'
@@ -1480,5 +1481,129 @@ describe('useIsServerFromRegistry', () => {
 
       expect(result.current.matchedRegistryItem).toBeUndefined()
     })
+  })
+
+  describe('workloadHint N+1 avoidance', () => {
+    it('skips GET /api/v1beta/workloads/{name} when a container image hint is provided', async () => {
+      const rec = recordRequests()
+      const wrapper = createWrapper()
+
+      mockedGetApiV1BetaRegistryByNameServers.override(() => ({
+        servers: [
+          createRegistryImage({
+            image: 'ghcr.io/test/server:v2.0.0',
+            tools: ['tool1', 'tool2'],
+          }),
+        ],
+      }))
+
+      const { result } = renderHook(
+        () =>
+          useIsServerFromRegistry('test-server', {
+            image: 'ghcr.io/test/server:v1.0.0',
+            remote: false,
+          }),
+        { wrapper }
+      )
+
+      await waitFor(() => {
+        expect(result.current.isFromRegistry).toBe(true)
+        expect(result.current.drift).toEqual({
+          localTag: 'v1.0.0',
+          registryTag: 'v2.0.0',
+        })
+      })
+
+      expect(
+        rec.recordedRequests.filter(
+          (r) => r.pathname === '/api/v1beta/workloads/test-server'
+        )
+      ).toHaveLength(0)
+    })
+
+    it('falls back to workload detail query when workloadHint marks the server as remote', async () => {
+      const rec = recordRequests()
+      const wrapper = createWrapper()
+
+      mockedGetApiV1BetaWorkloadsByName.override(() =>
+        createRemoteWorkload({
+          name: 'remote-srv',
+          url: 'https://api.example.com/mcp',
+        })
+      )
+      mockedGetApiV1BetaRegistryByNameServers.override(() => ({
+        servers: [],
+        remote_servers: [
+          createRegistryRemoteServer({
+            url: 'https://api.example.com/mcp',
+            tools: ['remote-tool1'],
+          }),
+        ],
+      }))
+
+      const { result } = renderHook(
+        () =>
+          useIsServerFromRegistry('remote-srv', {
+            image: 'ghcr.io/should-not-short-circuit:v1.0.0',
+            remote: true,
+          }),
+        { wrapper }
+      )
+
+      await waitFor(() => {
+        expect(result.current.isFromRegistry).toBe(true)
+        expect(result.current.registryTools).toEqual(['remote-tool1'])
+      })
+
+      expect(
+        rec.recordedRequests.filter(
+          (r) => r.pathname === '/api/v1beta/workloads/remote-srv'
+        )
+      ).toHaveLength(1)
+    })
+
+    it.each(['remote', 'remote https://api.example.com/mcp'])(
+      'falls back to workload detail query when workloadHint.image is %s',
+      async (hintImage) => {
+        const rec = recordRequests()
+        const wrapper = createWrapper()
+
+        mockedGetApiV1BetaWorkloadsByName.override(() =>
+          createRemoteWorkload({
+            name: 'remote-placeholder',
+            url: 'https://api.example.com/mcp',
+          })
+        )
+        mockedGetApiV1BetaRegistryByNameServers.override(() => ({
+          servers: [],
+          remote_servers: [
+            createRegistryRemoteServer({
+              url: 'https://api.example.com/mcp',
+              tools: ['remote-tool1'],
+            }),
+          ],
+        }))
+
+        const { result } = renderHook(
+          () =>
+            useIsServerFromRegistry('remote-placeholder', {
+              image: hintImage,
+              remote: false,
+            }),
+          { wrapper }
+        )
+
+        await waitFor(() => {
+          expect(result.current.isFromRegistry).toBe(true)
+          expect(result.current.registryTools).toEqual(['remote-tool1'])
+        })
+
+        expect(
+          rec.recordedRequests.filter(
+            (r) => r.pathname === '/api/v1beta/workloads/remote-placeholder'
+          )
+        ).toHaveLength(1)
+      }
+    )
   })
 })
