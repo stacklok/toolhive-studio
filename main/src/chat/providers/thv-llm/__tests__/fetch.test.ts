@@ -3,6 +3,7 @@ import {
   gatewayFetch,
   gatewayFetchFromInput,
   isAuthenticationRequiredResponse,
+  readResponseTextWithTimeout,
   resolveGatewayFetchInput,
 } from '../fetch'
 
@@ -98,6 +99,102 @@ describe('gatewayFetch', () => {
         redirect: 'manual',
       })
     )
+  })
+
+  it('aborts headers fetch when timeoutMs elapses', async () => {
+    vi.useFakeTimers()
+    try {
+      let capturedSignal: AbortSignal | undefined
+      const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+        capturedSignal = init?.signal ?? undefined
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason)
+          })
+        })
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const promise = gatewayFetch('http://127.0.0.1:14000/v1/models', {
+        timeoutMs: 2_000,
+      })
+      const assertion = expect(promise).rejects.toMatchObject({
+        name: 'TimeoutError',
+        message: 'Gateway request timed out after 2000ms',
+      })
+
+      await vi.advanceTimersByTimeAsync(2_000)
+      await assertion
+      expect(capturedSignal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('propagates a caller-provided AbortSignal', async () => {
+    let capturedSignal: AbortSignal | undefined
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      capturedSignal = init?.signal ?? undefined
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => {
+          reject(init.signal?.reason)
+        })
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const callerController = new AbortController()
+    const promise = gatewayFetch('http://127.0.0.1:14000/v1/models', {
+      signal: callerController.signal,
+    })
+
+    const callerReason = new Error('cancelled by caller')
+    callerController.abort(callerReason)
+
+    await expect(promise).rejects.toThrow('cancelled by caller')
+    expect(capturedSignal?.aborted).toBe(true)
+  })
+})
+
+describe('readResponseTextWithTimeout', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('aborts and rejects when response body reading stalls past timeoutMs', async () => {
+    vi.useFakeTimers()
+    const cancelSpy = vi.fn().mockResolvedValue(undefined)
+    const onTimeout = vi.fn()
+    const stalledResponse = {
+      text: () => new Promise<string>(() => {}),
+      body: { cancel: cancelSpy },
+    } as unknown as Response
+
+    const promise = readResponseTextWithTimeout(
+      stalledResponse,
+      3_000,
+      onTimeout
+    )
+    const assertion = expect(promise).rejects.toMatchObject({
+      name: 'TimeoutError',
+      message: 'Gateway request timed out after 3000ms',
+    })
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    await assertion
+    expect(onTimeout).toHaveBeenCalledTimes(1)
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('returns body text when reading finishes before timeoutMs', async () => {
+    vi.useFakeTimers()
+    const onTimeout = vi.fn()
+    const response = new Response('{"data":[]}', { status: 200 })
+
+    const text = await readResponseTextWithTimeout(response, 3_000, onTimeout)
+
+    expect(text).toBe('{"data":[]}')
+    expect(onTimeout).not.toHaveBeenCalled()
   })
 })
 

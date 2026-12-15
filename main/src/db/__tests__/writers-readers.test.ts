@@ -786,6 +786,18 @@ describe('incremental thread writers and existence check', () => {
       lastEditTimestamp: 100,
     })
 
+    const getRowId = (id: string) =>
+      (
+        testDb
+          .prepare(
+            'SELECT rowid FROM thread_messages WHERE thread_id = ? AND id = ?'
+          )
+          .get('t1', id) as { rowid: number } | undefined
+      )?.rowid
+
+    const initialUserRowId = getRowId('u1')
+    expect(initialUserRowId).toBeTypeOf('number')
+
     // Append streaming assistant message with deferred search index
     expect(
       writeThreadMessages(
@@ -802,6 +814,10 @@ describe('incremental thread writers and existence check', () => {
       )
     ).toBe(true)
 
+    // Untouched historical row keeps its rowid (proves O(1) tail append, no rewrite)
+    expect(getRowId('u1')).toBe(initialUserRowId)
+    const appendedAssistantRowId = getRowId('a1')
+    expect(appendedAssistantRowId).toBeTypeOf('number')
     expect(searchThreads('streaming')).toEqual([])
 
     // Update streaming assistant tail in place and finalize search index
@@ -819,6 +835,10 @@ describe('incremental thread writers and existence check', () => {
         { skipSearchIndex: false, streamingTailOnly: true }
       )
     ).toBe(true)
+
+    // Both historical and in-place updated tail rows preserve their rowids
+    expect(getRowId('u1')).toBe(initialUserRowId)
+    expect(getRowId('a1')).toBe(appendedAssistantRowId)
 
     const loaded = readThread('t1')
     expect(loaded?.messages).toHaveLength(2)

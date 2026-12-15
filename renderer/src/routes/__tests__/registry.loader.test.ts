@@ -67,7 +67,9 @@ describe('/registry route loader', () => {
         HttpResponse.json({ error: 'registry unreachable' }, { status: 503 })
       )
 
-      await expect(runRegistryLoader(queryClient)).rejects.toBeDefined()
+      await expect(runRegistryLoader(queryClient)).rejects.toEqual({
+        error: 'registry unreachable',
+      })
     } finally {
       vi.useRealTimers()
     }

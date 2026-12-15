@@ -82,11 +82,15 @@ export function runMigrations(): void {
         log.info(`[DB] Migration applied: ${migration.name}`)
       }
 
-      const repairedIndexes = repairDirtySearchIndexes()
-      if (repairedIndexes > 0) {
-        log.info(
-          `[DB] Repaired ${repairedIndexes} dirty thread search index(es)`
-        )
+      try {
+        const repairedIndexes = repairDirtySearchIndexes()
+        if (repairedIndexes > 0) {
+          log.info(
+            `[DB] Repaired ${repairedIndexes} dirty thread search index(es)`
+          )
+        }
+      } catch (err) {
+        log.error('[DB] Failed to repair dirty thread search indexes:', err)
       }
     }
   )
