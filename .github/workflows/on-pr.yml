@@ -1,3 +1,4 @@
+# Referenced by `workflow_run` in `.github/workflows/pr-size-labeler.yml`
 name: On PR
 on:
   pull_request:
