@@ -50,7 +50,7 @@ export function useAppVersion() {
       }
     },
     staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   })
 }
 
