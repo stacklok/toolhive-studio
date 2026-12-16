@@ -1,3 +1,7 @@
 {
-  "enabled": false
+  "enabled": true,
+  "fingerprint": "4B0531A09D80265AA63278B9A4854D535D73785F",
+  "lookaside": "sigs",
+  "publicKey": "sigs/key.asc",
+  "remoteName": "toolhive"
 }
