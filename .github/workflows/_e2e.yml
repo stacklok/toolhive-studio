@@ -2,6 +2,9 @@ name: End-to-end tests
 on:
   workflow_call:
 
+permissions:
+  contents: read
+
 env:
   OLLAMA_BASE_URL: http://localhost:11434
   OLLAMA_MODEL: qwen3:1.7b

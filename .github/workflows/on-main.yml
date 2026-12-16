@@ -13,17 +13,14 @@ jobs:
   static-checks:
     name: Static Checks
     uses: ./.github/workflows/_static-checks.yml
-    secrets: inherit
 
   unit-tests:
     name: Unit Tests
     uses: ./.github/workflows/_unit-tests.yml
-    secrets: inherit
 
   e2e-tests:
     name: End-to-end tests
     uses: ./.github/workflows/_e2e.yml
-    secrets: inherit
 
   # claude-code-action does not support `push` events, so the agent cannot
   # run inside this workflow. Dispatch the scheduled workflow instead: it

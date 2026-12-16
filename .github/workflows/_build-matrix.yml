@@ -32,10 +32,8 @@ jobs:
         uses: ./.github/actions/setup
 
       # This matrix runs on every PR (including forks) and only verifies the
-      # app builds. Signing/notarization secrets aren't available to forked
-      # PRs anyway, so we skip code signing here entirely — the signed and
-      # notarized builds live in on-release.yml and the opt-in /build-test
-      # flow (pr-build-test.yml).
+      # app builds. Code signing and notarization live exclusively in the
+      # protected `release` environment of `on-release.yml`.
 
       - name: Setup Flatpak (Linux only)
         uses: ./.github/actions/setup-flatpak
