@@ -11,18 +11,25 @@ import {
 vi.mock('node:fs')
 
 // Must use hoisted for mocks that need to reference this
-const { mockExecAsync } = vi.hoisted(() => ({
-  mockExecAsync: vi.fn(),
-}))
+const { mockExec, mockExecFile, mockExecAsync, mockExecFileAsync } = vi.hoisted(
+  () => ({
+    mockExec: vi.fn(),
+    mockExecFile: vi.fn(),
+    mockExecAsync: vi.fn(),
+    mockExecFileAsync: vi.fn(),
+  })
+)
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()
   return {
     ...actual,
-    exec: vi.fn(),
+    exec: mockExec,
+    execFile: mockExecFile,
     default: {
       ...actual,
-      exec: vi.fn(),
+      exec: mockExec,
+      execFile: mockExecFile,
     },
   }
 })
@@ -31,10 +38,12 @@ vi.mock('node:util', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:util')>()
   return {
     ...actual,
-    promisify: () => mockExecAsync,
+    promisify: (fn: unknown) =>
+      fn === mockExecFile ? mockExecFileAsync : mockExecAsync,
     default: {
       ...actual,
-      promisify: () => mockExecAsync,
+      promisify: (fn: unknown) =>
+        fn === mockExecFile ? mockExecFileAsync : mockExecAsync,
     },
   }
 })
@@ -100,8 +109,9 @@ describe('path-configurator', () => {
       platform: 'darwin',
       env: { ...process.env, SHELL: '/bin/zsh' },
     })
-    // Default mock for execAsync (shell detection)
+    // Default mocks for execAsync (shell detection / PowerShell) and execFileAsync (reg.exe)
     mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' })
+    mockExecFileAsync.mockResolvedValue({ stdout: '', stderr: '' })
   })
 
   afterEach(() => {
@@ -596,6 +606,67 @@ export PATH="$HOME/.toolhive/bin:$PATH"
       const result = await checkPathConfiguration()
 
       expect(result.isConfigured).toBe(false)
+    })
+
+    it('reads Windows user PATH directly via reg.exe REG_SZ without invoking PowerShell', async () => {
+      mockExecFileAsync.mockResolvedValue({
+        stdout: `\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_SZ    ${toolhiveBinPath};C:\\Windows\r\n\r\n`,
+        stderr: '',
+      })
+
+      const result = await checkPathConfiguration()
+
+      expect(result.isConfigured).toBe(true)
+      expect(result.modifiedFiles).toContain('Windows User PATH')
+      expect(mockExecFileAsync).toHaveBeenCalledWith(
+        'reg.exe',
+        ['query', 'HKCU\\Environment', '/v', 'Path'],
+        { windowsHide: true, timeout: 5_000 }
+      )
+      expect(mockExecAsync).not.toHaveBeenCalled()
+    })
+
+    it('expands %VAR% placeholders case-insensitively for reg.exe REG_EXPAND_SZ values', async () => {
+      const expandableEntry = path.join('%localappdata%', 'ToolHive', 'bin')
+      mockExecFileAsync.mockResolvedValue({
+        stdout: `\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    %USERPROFILE%\\bin;${expandableEntry};%UNSET_VAR%\\bin\r\n\r\n`,
+        stderr: '',
+      })
+
+      const result = await checkPathConfiguration()
+
+      expect(result.isConfigured).toBe(true)
+      expect(result.modifiedFiles).toContain('Windows User PATH')
+      expect(mockExecAsync).not.toHaveBeenCalled()
+    })
+
+    it('does not expand %VAR% placeholders for reg.exe REG_SZ values', async () => {
+      const unexpandedEntry = path.join('%LOCALAPPDATA%', 'ToolHive', 'bin')
+      mockExecFileAsync.mockResolvedValue({
+        stdout: `\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_SZ    ${unexpandedEntry};C:\\Windows\r\n\r\n`,
+        stderr: '',
+      })
+
+      const result = await checkPathConfiguration()
+
+      expect(result.isConfigured).toBe(false)
+      expect(mockExecAsync).not.toHaveBeenCalled()
+    })
+
+    it('falls back to PowerShell with -NoProfile -NonInteractive when reg.exe fails', async () => {
+      mockExecFileAsync.mockRejectedValue(new Error('reg.exe not found'))
+      mockExecAsync.mockResolvedValue({
+        stdout: `${toolhiveBinPath};C:\\Windows`,
+        stderr: '',
+      })
+
+      const result = await checkPathConfiguration()
+
+      expect(result.isConfigured).toBe(true)
+      expect(mockExecAsync).toHaveBeenCalledWith(
+        `powershell -NoProfile -NonInteractive -Command "[Environment]::GetEnvironmentVariable('Path', 'User')"`,
+        { windowsHide: true }
+      )
     })
   })
 })

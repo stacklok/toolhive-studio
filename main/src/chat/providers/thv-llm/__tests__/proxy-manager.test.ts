@@ -25,22 +25,13 @@ vi.mock('../../../../logger', () => ({
   },
 }))
 
-vi.mock('../fetch', () => ({
-  gatewayFetch: (...args: unknown[]) => gatewayFetchMock(...args),
-  isAuthenticationRequiredResponse: (response: Response, bodyText?: string) => {
-    if (response.status !== 401) return false
-    if (!bodyText) return true
-    try {
-      const parsed = JSON.parse(bodyText) as { error?: string }
-      return (
-        parsed.error === 'authentication_required' ||
-        /authentication/i.test(bodyText)
-      )
-    } catch {
-      return /authentication/i.test(bodyText)
-    }
-  },
-}))
+vi.mock('../fetch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../fetch')>()
+  return {
+    ...actual,
+    gatewayFetch: (...args: unknown[]) => gatewayFetchMock(...args),
+  }
+})
 
 vi.mock('../playground', () => ({
   isPlaygroundGatewayEnabled: vi.fn(() => true),
@@ -92,10 +83,11 @@ function mockReachableProxy(models = ['gpt-4.1']) {
 }
 
 function mockAuthRequiredProxy() {
-  gatewayFetchMock.mockResolvedValue(
-    new Response(JSON.stringify({ error: 'authentication_required' }), {
-      status: 401,
-    })
+  gatewayFetchMock.mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ error: 'authentication_required' }), {
+        status: 401,
+      })
   )
 }
 
@@ -479,5 +471,38 @@ describe('thv-llm proxy manager', () => {
     expect(warmup.ready).toBe(false)
     expect(warmup.authState).toBe('error')
     expect(warmup.error).toBeTruthy()
+  })
+
+  it('times out and reports error when /models sends headers promptly but stalls mid-body', async () => {
+    vi.useFakeTimers()
+    try {
+      let passedSignal: AbortSignal | undefined
+      const cancelSpy = vi.fn().mockResolvedValue(undefined)
+      gatewayFetchMock.mockImplementation(
+        async (_url: string, init?: RequestInit) => {
+          passedSignal = init?.signal ?? undefined
+          return {
+            ok: true,
+            status: 200,
+            text: () => new Promise<string>(() => {}),
+            body: { cancel: cancelSpy },
+          } as unknown as Response
+        }
+      )
+
+      const statusPromise = getGatewayStatus(deps)
+      await vi.advanceTimersByTimeAsync(3_000)
+      const status = await statusPromise
+
+      expect(status).toMatchObject({
+        proxyRunning: true,
+        authState: 'error',
+        error: 'Gateway request timed out after 3000ms',
+      })
+      expect(passedSignal?.aborted).toBe(true)
+      expect(cancelSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -2,7 +2,14 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 
 import { cn } from '@/common/lib/utils'
-import { isElementTruncated } from '@/common/hooks/use-is-truncated'
+
+function isElementTruncated(element: HTMLElement | null): boolean {
+  if (!element) return false
+  return (
+    element.scrollWidth > element.clientWidth ||
+    element.scrollHeight > element.clientHeight
+  )
+}
 
 const HasTooltipProviderContext = React.createContext(false)
 

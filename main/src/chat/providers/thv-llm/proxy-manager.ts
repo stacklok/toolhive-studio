@@ -8,7 +8,12 @@ import {
   type ThvLlmConfigJson,
 } from './types'
 import { buildLoopbackBaseURL, effectiveListenPort } from './url'
-import { gatewayFetch, isAuthenticationRequiredResponse } from './fetch'
+import {
+  createGatewayTimeoutError,
+  gatewayFetch,
+  isAuthenticationRequiredResponse,
+  readResponseTextWithTimeout,
+} from './fetch'
 import {
   isLlmConfigured,
   readLlmConfig,
@@ -83,6 +88,7 @@ async function isProxyReachable(baseURL: string): Promise<boolean> {
       },
       timeoutMs: 2_000,
     })
+    void response.body?.cancel().catch(() => {})
     // Any response from the proxy (including 401) means something is listening.
     return response.status > 0
   } catch {
@@ -223,6 +229,9 @@ async function fetchGatewayModelsWithReachability(
   error?: string
   reachable: boolean
 }> {
+  const timeoutMs = options?.timeoutMs ?? MODELS_LIST_TIMEOUT_MS
+  const startedAt = Date.now()
+  const controller = new AbortController()
   let response: Response
   try {
     response = await gatewayFetch(`${baseURL}/models`, {
@@ -230,7 +239,8 @@ async function fetchGatewayModelsWithReachability(
         Authorization: `Bearer ${THV_LLM_PROXY_API_KEY}`,
         'Content-Type': 'application/json',
       },
-      timeoutMs: options?.timeoutMs ?? MODELS_LIST_TIMEOUT_MS,
+      timeoutMs,
+      signal: controller.signal,
     })
   } catch (error) {
     // Timeouts/aborts (e.g. a 90s OIDC sign-in wait) mean the proxy may still
@@ -245,7 +255,12 @@ async function fetchGatewayModelsWithReachability(
   }
 
   try {
-    const bodyText = await response.text()
+    const remainingMs = Math.max(0, timeoutMs - (Date.now() - startedAt))
+    const bodyText = await readResponseTextWithTimeout(
+      response,
+      remainingMs,
+      () => controller.abort(createGatewayTimeoutError(timeoutMs))
+    )
 
     if (isAuthenticationRequiredResponse(response, bodyText)) {
       return { models: [], authRequired: true, reachable: true }
