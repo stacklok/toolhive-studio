@@ -4,10 +4,7 @@ on:
     types: [published]
 
 permissions:
-  contents: write # Required for GitHub publisher to upload release assets
-  checks: write # Required for unit tests workflow
-  pull-requests: write # Required for unit tests workflow
-  id-token: write # Required for AWS OIDC authentication
+  contents: read
 
 jobs:
   validate-tag:
@@ -23,6 +20,21 @@ jobs:
             exit 1
           fi
           echo "Valid tag: $TAG"
+
+      - name: Verify tagged commit is on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          COMMIT_SHA="${{ github.sha }}"
+          COMPARE_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${COMMIT_SHA}")
+          STATUS=$(printf '%s' "$COMPARE_JSON" | jq -r '.status')
+          AHEAD_BY=$(printf '%s' "$COMPARE_JSON" | jq -r '.ahead_by')
+          echo "Commit ${COMMIT_SHA} compare against main: status=${STATUS}, ahead_by=${AHEAD_BY}"
+          if [[ "$AHEAD_BY" != "0" || ( "$STATUS" != "identical" && "$STATUS" != "behind" ) ]]; then
+            echo "::error::Tagged commit ${COMMIT_SHA} is not an ancestor of main (status=${STATUS}, ahead_by=${AHEAD_BY}). Releases must be cut from commits merged into main."
+            exit 1
+          fi
 
   validate-prerelease:
     name: Validate Prerelease Tag
@@ -48,7 +60,6 @@ jobs:
     name: Static Checks
     needs: [validate-tag, validate-prerelease]
     uses: ./.github/workflows/_static-checks.yml
-    secrets: inherit
 
   unit-tests:
     name: Unit Tests
@@ -59,24 +70,18 @@ jobs:
     name: Build and Release on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     needs: [security, static-checks, unit-tests]
-    # Activate the `artifact-signing` environment only for the Windows matrix
-    # row when the release is a prerelease, because that is the only row
-    # that signs with Azure Trusted Signing. The Azure OIDC federated
-    # credential is scoped to
-    # `repo:stacklok/toolhive-studio:environment:artifact-signing`, so the
-    # job must run in that environment for the Azure token exchange to
-    # succeed. Every other row (Linux and macOS on any release, and
-    # Windows on stable releases) stays outside the environment so it
-    # doesn't inherit the environment-scoped Azure signing secrets or
-    # trigger environment approvals. Windows stable releases continue
-    # signing via DigiCert; Linux/macOS don't do Windows signing at all.
-    #
-    # The AWS role assumed later in the job uses OIDC with the repo-wide
-    # trust policy `repo:stacklok/toolhive-studio:*`, which covers both
-    # `ref:refs/tags/*` (default subject) and
-    # `environment:artifact-signing`, so S3 sync and CloudFront
-    # invalidation keep working from the Windows prerelease job.
-    environment: ${{ github.event.release.prerelease == true && matrix.os == 'windows-latest' && 'artifact-signing' || '' }}
+    permissions:
+      contents: write # Required for GitHub publisher to upload release assets
+      id-token: write # Required for AWS and Azure OIDC authentication
+    # Gate all signing (Apple, Azure Trusted Signing, DigiCert) and release
+    # publishing (S3, CloudFront, GitHub Releases) behind the protected
+    # `release` environment (required reviewers + `v*` tag deployment policy).
+    # Both AWS IAM and Azure AD OIDC federated credentials are scoped to
+    # `repo:stacklok/toolhive-studio:environment:release`, and all signing
+    # secrets live in that environment rather than at repository scope.
+    # GitHub requires a single environment approval per workflow run across
+    # all matrix rows.
+    environment: release
     strategy:
       matrix:
         include:
@@ -127,9 +132,9 @@ jobs:
           apple-key-id: ${{ secrets.APPLE_KEY_ID }}
 
       # Windows prerelease builds sign with Azure Trusted Signing (OIDC, no
-      # long-lived secrets). The calling job must be in the
-      # `artifact-signing` environment above so the federated credential
-      # subject `repo:.../environment:artifact-signing` is satisfied.
+      # long-lived secrets). The calling job runs in the `release` environment
+      # above so the federated credential subject
+      # `repo:stacklok/toolhive-studio:environment:release` is satisfied.
       - name: Setup Windows code signing (Azure Trusted Signing — prerelease)
         uses: ./.github/actions/setup-azure-trusted-signing
         if: runner.os == 'Windows' && github.event.release.prerelease == true
@@ -261,6 +266,7 @@ jobs:
     name: Publish Flatpak
     needs: [build-and-release]
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -310,7 +316,8 @@ jobs:
     name: Mirror release to GitHub Pages
     needs: [build-and-release, publish-flatpak]
     if: ${{ always() && needs.build-and-release.result == 'success' && needs.publish-flatpak.result == 'success' }}
+    permissions:
+      contents: write
     uses: ./.github/workflows/mirror-to-gh-pages.yml
     with:
       tag: ${{ github.ref_name }}
-    secrets: inherit

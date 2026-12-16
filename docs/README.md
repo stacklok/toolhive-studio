@@ -237,9 +237,17 @@ Local signing is not required for development.
 
 ### CI/CD
 
+All release signing and publishing runs exclusively in
+[`on-release.yml`](../.github/workflows/on-release.yml) inside the protected
+`release` GitHub environment (Settings → Environments → `release`), which
+enforces required reviewer approvals (with self-review and admin bypass
+disabled) and restricts deployments to `v*` tags on commits merged into `main`.
+All signing secrets, AWS/CloudFront variables, and OIDC trust policies are
+scoped to the `release` environment rather than repository scope.
+
 #### macOS Signing
 
-Requires these GitHub secrets:
+Requires these environment secrets on `release`:
 
 - `APPLE_CERTIFICATE` - Base64 encoded .p12 certificate
 - `APPLE_CERTIFICATE_PASSWORD` - Certificate password
@@ -251,11 +259,11 @@ Requires these GitHub secrets:
 #### Windows Signing (Azure Trusted Signing)
 
 Authentication uses OIDC workload identity federation — no client secret is
-stored in the repo. The signing job must run in the `artifact-signing` GitHub
-environment (its federated credential subject is
-`repo:stacklok/toolhive-studio:environment:artifact-signing`), and the six
-values below must be stored as **environment secrets** on that environment
-(Settings → Environments → `artifact-signing`):
+stored in the repo. The release job runs in the `release` GitHub environment
+(its federated credential subject is
+`repo:stacklok/toolhive-studio:environment:release`), and the six values below
+must be stored as **environment secrets** on `release` (Settings → Environments
+→ `release`):
 
 - `AZURE_ARTIFACT_SIGNING_CLIENT_ID` - Service principal client ID
 - `AZURE_ARTIFACT_SIGNING_TENANT_ID` - Azure AD tenant ID
@@ -274,15 +282,9 @@ app + installer during `pnpm run make` / `pnpm run publish`.
 
 Where it's wired up today:
 
-- [`pr-build-test.yml`](../.github/workflows/pr-build-test.yml) — any PR that
-  opts in via `/build-test --sign-windows`.
 - [`on-release.yml`](../.github/workflows/on-release.yml) — **prerelease** tags
   only (`*-alpha`, `*-beta`, `*-rc`). Stable releases still sign via DigiCert
   until the Azure flow is validated end-to-end on prereleases.
-
-The `artifact-signing` environment is activated only for the Windows matrix row
-of those jobs. Non-Windows rows and stable Windows releases stay outside the
-environment, so they don't pick up its secrets or gating.
 
 #### Windows Signing (DigiCert KeyLocker — legacy fallback)
 
@@ -290,7 +292,8 @@ Kept for stable releases while Azure Trusted Signing is validated on
 prereleases. Used by [`on-release.yml`](../.github/workflows/on-release.yml)
 when `github.event.release.prerelease != true`. Remove the step and the
 [`setup-windows-codesign`](../.github/actions/setup-windows-codesign/action.yml)
-action once stable releases are also migrated. Requires these GitHub secrets:
+action once stable releases are also migrated. Requires these environment
+secrets on `release`:
 
 - `SM_HOST` - DigiCert KeyLocker host URL
 - `SM_API_KEY` - DigiCert KeyLocker API key
