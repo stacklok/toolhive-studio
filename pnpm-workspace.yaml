@@ -39,6 +39,13 @@ overrides:
   # @hey-api/shared 0.5.0 pins cross-spawn 7.0.6 exactly (GHSA-ghv9-86vm-4v8m);
   # ^7.1.0 stays on the 7.x line instead of jumping to 8.x.
   '@hey-api/shared>cross-spawn': '^7.1.2'
+  # @hey-api/shared 0.5.0 pins semver 7.8.4 exactly (GHSA-rfgr-cjwv-66j6,
+  # fixed in 7.8.6); ^7.8.6 stays on the 7.x line.
+  '@hey-api/shared>semver': '^7.8.6'
+  # Lockfile kept semver 5.x/6.x on vulnerable patch releases (dev-only:
+  # appdmg>execa>cross-spawn@6 and @babel/core); bump within the same major.
+  'semver@<5.7.3': 5.7.3
+  'semver@>=6.0.0 <6.3.2': 6.3.2
   # mermaid 11.x pins katex ^0.16.x; GHSA-238p-pmpm-9mq7 is fixed only in
   # 0.18.2+. mermaid 12 itself targets ^0.18.0, so mermaid's renderToString
   # usage is compatible with the 0.18 line.
