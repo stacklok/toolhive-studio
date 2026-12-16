@@ -73,14 +73,16 @@ jobs:
     permissions:
       contents: write # Required for GitHub publisher to upload release assets
       id-token: write # Required for AWS and Azure OIDC authentication
-    # Gate all signing (Apple, Azure Trusted Signing, DigiCert) and release
-    # publishing (S3, CloudFront, GitHub Releases) behind the protected
-    # `release` environment (required reviewers + `v*` tag deployment policy).
-    # Both AWS IAM and Azure AD OIDC federated credentials are scoped to
-    # `repo:stacklok/toolhive-studio:environment:release`, and all signing
-    # secrets live in that environment rather than at repository scope.
-    # GitHub requires a single environment approval per workflow run across
-    # all matrix rows.
+      packages: write # Required for Linux rows to push Flatpak OCI images to GHCR
+    # Gate all signing (Apple, Azure Trusted Signing, DigiCert, Flatpak GPG)
+    # and release publishing (S3, CloudFront, GitHub Releases, GHCR Flatpak OCI)
+    # behind the protected `release` environment (required reviewers + `v*` tag
+    # deployment policy). Both AWS IAM and Azure AD OIDC federated credentials
+    # are scoped to `repo:stacklok/toolhive-studio:environment:release`, and all
+    # signing secrets live in that environment rather than at repository scope.
+    # GitHub requires a single environment approval per workflow run across all
+    # matrix rows; keeping Flatpak OCI signing here avoids a second approval for
+    # the downstream `publish-flatpak` site-aggregation job.
     environment: release
     strategy:
       matrix:
@@ -188,12 +190,79 @@ jobs:
           APPLE_ISSUER_ID: ${{ env.APPLE_ISSUER_ID }}
           APPLE_KEY_ID: ${{ env.APPLE_KEY_ID }}
 
-      - name: Upload flatpak bundle as artifact (Linux only)
+      # Push and GPG-sign the Flatpak OCI image per Linux arch inside this
+      # `release`-gated job so a single environment approval covers all release
+      # signing (no second approval needed for `publish-flatpak`).
+      # Passing AETHERPAK_GPG_KEY_PASSPHRASE works around aetherpak/actions'
+      # publish-oci setting AETHERPAK_GPG_PASSPHRASE instead of Viper's bound
+      # AETHERPAK_GPG_KEY_PASSPHRASE for --gpg-key-passphrase.
+      - name: Push Flatpak OCI to GHCR (Linux only)
+        if: runner.os == 'Linux'
+        uses: aetherpak/actions/publish-oci@d2112669ceaa09afb7c2b96e9e9844866a6c8e78
+        env:
+          AETHERPAK_GPG_KEY_PASSPHRASE: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
+        with:
+          bundle-path: out/make/**/*.flatpak
+          branch: ${{ github.event.release.prerelease == true && 'beta' || 'stable' }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+          signing: gpg
+          gpg-private-key: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
+          gpg-private-key-passphrase: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
+          records-dir: _records
+
+      - name: Upload Flatpak OCI records (Linux only)
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: flatpak-bundle-${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}
-          path: out/make/**/*.flatpak
+          name: flatpak-records-${{ matrix.arch == 'arm64' && 'aarch64' || 'x86_64' }}
+          path: _records
+          include-hidden-files: true
+          retention-days: 1
+
+      # Export only the public GPG key for `publish-flatpak` (`publish-site`
+      # only needs public key material for sigs/key.asc and .flatpakrepo, so
+      # the downstream job never needs `environment: release` or any secrets).
+      - name: Export Flatpak GPG public key (Linux x64 only)
+        if: runner.os == 'Linux' && matrix.arch == 'x64'
+        shell: bash
+        env:
+          GPG_KEY: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
+          GPG_PASS: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          tmpgpg="$(mktemp -d)"
+          chmod 700 "$tmpgpg"
+          trap 'GNUPGHOME="$tmpgpg" gpgconf --kill gpg-agent 2>/dev/null || true; rm -rf "$tmpgpg"' EXIT
+
+          keyfile="$tmpgpg/key.asc"
+          printf '%s' "$GPG_KEY" > "$keyfile"
+          chmod 600 "$keyfile"
+
+          if [ -n "$GPG_PASS" ]; then
+            printf '%s' "$GPG_PASS" \
+              | GNUPGHOME="$tmpgpg" gpg --batch --pinentry-mode loopback --passphrase-fd 0 --import "$keyfile"
+          else
+            GNUPGHOME="$tmpgpg" gpg --batch --pinentry-mode loopback --import "$keyfile"
+          fi
+
+          mkdir -p _flatpak_pubkey
+          GNUPGHOME="$tmpgpg" gpg --batch --armor --export > _flatpak_pubkey/key.asc
+
+          if ! grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' _flatpak_pubkey/key.asc; then
+            echo "::error::Failed to export ASCII-armored GPG public key"
+            exit 1
+          fi
+          if grep -q 'PRIVATE KEY' _flatpak_pubkey/key.asc; then
+            echo "::error::Refusing to upload private key material"
+            exit 1
+          fi
+
+      - name: Upload Flatpak GPG public key (Linux x64 only)
+        if: runner.os == 'Linux' && matrix.arch == 'x64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flatpak-gpg-pubkey
+          path: _flatpak_pubkey/key.asc
           retention-days: 1
 
       - name: Copy macOS update manifest to stable path
@@ -262,34 +331,52 @@ jobs:
             --distribution-id "$DIST_ID" \
             --paths "/${CHANNEL}/latest/${PLATFORM}/${ARCH}/*"
 
+  # Aggregates per-arch Flatpak OCI records and builds the static Flatpak site.
+  # Runs without `environment: release` (no second approval) because all OCI
+  # signing happens in `build-and-release` and `publish-site` only consumes the
+  # exported public key.
   publish-flatpak:
     name: Publish Flatpak
     needs: [build-and-release]
     runs-on: ubuntu-latest
-    environment: release
     permissions:
       contents: read
-      packages: write
     steps:
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Download flatpak bundles
+      - name: Download Flatpak OCI records
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: flatpak-bundle-*
-          path: _bundles
+          pattern: flatpak-records-*
+          path: _records
           merge-multiple: true
 
-      - name: Push Flatpak OCI to GHCR
-        uses: aetherpak/actions/publish-oci@d2112669ceaa09afb7c2b96e9e9844866a6c8e78
+      - name: Download Flatpak GPG public key
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          bundle-path: _bundles/**/*.flatpak
-          branch: ${{ github.event.release.prerelease == true && 'beta' || 'stable' }}
-          registry-token: ${{ secrets.GITHUB_TOKEN }}
-          gpg-private-key: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
-          gpg-private-key-passphrase: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
-          records-dir: _records
+          name: flatpak-gpg-pubkey
+          path: _flatpak_pubkey
+
+      - name: Load Flatpak GPG public key
+        id: gpg-pubkey
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! grep -q -- '-----BEGIN PGP PUBLIC KEY BLOCK-----' _flatpak_pubkey/key.asc; then
+            echo "::error::Missing or invalid ASCII-armored GPG public key"
+            exit 1
+          fi
+          if grep -q 'PRIVATE KEY' _flatpak_pubkey/key.asc; then
+            echo "::error::Unexpected private key material in public key artifact"
+            exit 1
+          fi
+          EOF_MARKER="GPG_PUBKEY_$(openssl rand -hex 16)"
+          {
+            echo "key<<${EOF_MARKER}"
+            printf '%s\n' "$(cat _flatpak_pubkey/key.asc)"
+            echo "${EOF_MARKER}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Build site index
         uses: aetherpak/actions/publish-site@d2112669ceaa09afb7c2b96e9e9844866a6c8e78
@@ -301,9 +388,8 @@ jobs:
           index-template: .github/workflows/templates/stacklok.html
           upload-pages-artifact: 'false'
           site-dir: _site
-          signing: auto
-          gpg-private-key: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY }}
-          gpg-private-key-passphrase: ${{ secrets.AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE }}
+          signing: gpg
+          gpg-private-key: ${{ steps.gpg-pubkey.outputs.key }}
 
       - name: Upload site artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

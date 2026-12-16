@@ -219,9 +219,10 @@ an auto-generated per-process socket path.
 
 ## Code signing
 
-Supports both macOS and Windows code signing. macOS uses Apple certificates.
-Windows uses Azure Trusted Signing (preferred) with a DigiCert KeyLocker
-fallback during the migration.
+Supports macOS, Windows, and Linux Flatpak code signing. macOS uses Apple
+certificates. Windows uses Azure Trusted Signing (preferred) with a DigiCert
+KeyLocker fallback during the migration. Linux Flatpak publishing uses GPG
+signing via AetherPak.
 
 ### Local development
 
@@ -305,6 +306,23 @@ secrets on `release`:
 `forge.config.ts` prefers Azure Trusted Signing when its env vars are present,
 and falls back to DigiCert when `SM_HOST` + `SM_API_KEY` are set. If neither is
 configured the build produces unsigned artifacts.
+
+#### Linux Flatpak Signing (GPG)
+
+The Linux rows of `build-and-release` in
+[`on-release.yml`](../.github/workflows/on-release.yml) push and GPG-sign the
+Flatpak OCI images (`publish-oci` with `signing: gpg`) inside the protected
+`release` environment, then pass the signed `_records` and exported public key
+to `publish-flatpak` (`publish-site` with `signing: gpg`). This enforces GPG
+signing (failing fast if the key is missing) while requiring only a single
+`release` environment approval per workflow run. Requires these environment
+secrets on `release`:
+
+- `AETHERPAK_GPG_PRIVATE_KEY` - ASCII-armored GPG private key used to sign
+  Flatpak OCI images and export the public key (`sigs/key.asc` and
+  `.flatpakrepo`)
+- `AETHERPAK_GPG_PRIVATE_KEY_PASSPHRASE` - Passphrase for the GPG private key
+  (if passphrase-protected)
 
 ## ESLint configuration
 
