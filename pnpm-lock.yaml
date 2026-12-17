@@ -522,7 +522,7 @@ importers:
         specifier: ^5.0.0
         version: 5.0.0(@types/node@24.19.5)
       jsdom:
-        specifier: ^31.2.0
+        specifier: ^31.3.0
         version: 31.3.0
       json-schema-faker:
         specifier: ^0.6.4
