@@ -528,7 +528,7 @@ importers:
         specifier: ^0.6.4
         version: 0.6.4
       knip:
-        specifier: ^6.55.0
+        specifier: ^6.56.0
         version: 6.56.0
       lint-staged:
         specifier: ^17.7.0
