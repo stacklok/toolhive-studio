@@ -34,6 +34,7 @@ Valid clients:
   - pi: Pi coding agent
   - qoder: Qoder IDE
   - roo-code: VS Code Roo Code extension
+  - t3-code: T3 Code
   - trae: Trae IDE
   - vscode: Visual Studio Code
   - vscode-insider: Visual Studio Code Insiders
@@ -140,5 +141,12 @@ describe('flatpakFilesystemEntries', () => {
   it('maps pi to ~/.pi', () => {
     expect(CLIENT_FLATPAK_PATHS.pi).toEqual(['~/.pi'])
     expect(flatpakFilesystemEntries(['pi'])).toEqual(['--filesystem=~/.pi'])
+  })
+
+  it('maps t3-code to ~/.t3', () => {
+    expect(CLIENT_FLATPAK_PATHS['t3-code']).toEqual(['~/.t3'])
+    expect(flatpakFilesystemEntries(['t3-code'])).toEqual([
+      '--filesystem=~/.t3',
+    ])
   })
 })
