@@ -4,10 +4,6 @@ export type ClientOptions = {
   baseUrl: `${string}://${string}` | (string & {})
 }
 
-/**
- * DEPRECATED: Middleware configuration.
- * AuditConfig contains the audit logging configuration
- */
 export type AuditConfig = {
   /**
    * Component is the component name to use in audit events.
@@ -76,10 +72,6 @@ export type AuditConfig = {
   maxDelegationDepth?: number
 }
 
-/**
- * DEPRECATED: Middleware configuration.
- * OIDCConfig contains OIDC configuration
- */
 export type AuthTokenValidatorConfig = {
   /**
    * AllowPrivateIP allows JWKS/OIDC endpoints on private IP addresses
@@ -145,11 +137,6 @@ export type AuthTokenValidatorConfig = {
   scopes?: Array<string>
 }
 
-/**
- * CIMD controls client_id metadata document support. When enabled, the
- * embedded authorization server accepts HTTPS URLs as client_id values
- * and resolves them via the CIMD protocol instead of requiring DCR.
- */
 export type AuthserverCimdRunConfig = {
   /**
    * CacheFallbackTTL is the fixed TTL applied to every cached CIMD document.
@@ -169,13 +156,6 @@ export type AuthserverCimdRunConfig = {
   enabled?: boolean
 }
 
-/**
- * DCRConfig enables RFC 7591 Dynamic Client Registration against the
- * upstream authorization server. When set, the client credentials are
- * obtained at runtime rather than being pre-provisioned via ClientID /
- * ClientSecretFile / ClientSecretEnvVar, and ClientID must be left empty.
- * Mutually exclusive with ClientID.
- */
 export type AuthserverDcrUpstreamConfig = {
   /**
    * ClientName is the optional RFC 7591 "client_name" registration metadata
@@ -309,12 +289,6 @@ export type AuthserverDcrUpstreamConfig = {
   software_statement?: string
 }
 
-/**
- * ExchangeRefreshTokens enables refresh-token issuance through token
- * exchange for this client. Presence of the block enables it; a nil block
- * refuses both grant kinds. Valid only with restricted, and requires
- * SubjectTokenAudiences and offline_access or offline in scopes_supported.
- */
 export type AuthserverDelegateClientExchangeRefreshTokens = {
   /**
    * IDJAGMaxLifetime caps the lifetime of grants that can be exchanged for
@@ -330,12 +304,6 @@ export type AuthserverDelegateClientExchangeRefreshTokens = {
   refresh_token_max_lifetime?: string
 }
 
-/**
- * IDJAG lists the authorization servers this client may ask for an
- * Identity Assertion JWT Authorization Grant (ID-JAG) for. Valid only with
- * restricted, with exchange_refresh_tokens.id_jag_max_lifetime set, and with
- * token exchange enabled.
- */
 export type AuthserverDelegateClientIdjag = {
   /**
    * Targets are the authorization servers the client may ask for an ID-JAG
@@ -456,18 +424,18 @@ export type AuthserverDelegateClientRunConfig = {
    * that disagree must set it.
    */
   token_endpoint_auth_signing_alg?: string
+  /**
+   * TokenExchange is the client's token-exchange policy. Its
+   * SelfIssuedSubjectTokens field selects which self-issued subject tokens
+   * the client may exchange and is required whenever the block is present.
+   * The block may be omitted only by a secret-authenticated client whose
+   * GrantTypes is omitted or empty; such a client keeps the legacy rule (any)
+   * and may exchange any self-issued token. A client that sets GrantTypes or
+   * uses private_key_jwt must declare the block.
+   */
   token_exchange?: AuthserverDelegateClientTokenExchange
 }
 
-/**
- * TokenExchange is the client's token-exchange policy. Its
- * SelfIssuedSubjectTokens field selects which self-issued subject tokens
- * the client may exchange and is required whenever the block is present.
- * The block may be omitted only by a secret-authenticated client whose
- * GrantTypes is omitted or empty; such a client keeps the legacy rule (any)
- * and may exchange any self-issued token. A client that sets GrantTypes or
- * uses private_key_jwt must declare the block.
- */
 export type AuthserverDelegateClientTokenExchange = {
   /**
    * AllowedSourceClients are client_id values, as they appear in the subject
@@ -482,7 +450,19 @@ export type AuthserverDelegateClientTokenExchange = {
    * the list must be non-empty there.
    */
   allowed_source_clients?: Array<string>
+  /**
+   * ExchangeRefreshTokens enables refresh-token issuance through token
+   * exchange for this client. Presence of the block enables it; a nil block
+   * refuses both grant kinds. Valid only with restricted, and requires
+   * SubjectTokenAudiences and offline_access or offline in scopes_supported.
+   */
   exchange_refresh_tokens?: AuthserverDelegateClientExchangeRefreshTokens
+  /**
+   * IDJAG lists the authorization servers this client may ask for an
+   * Identity Assertion JWT Authorization Grant (ID-JAG) for. Valid only with
+   * restricted, with exchange_refresh_tokens.id_jag_max_lifetime set, and with
+   * token exchange enabled.
+   */
   id_jag?: AuthserverDelegateClientIdjag
   /**
    * SelfIssuedSubjectTokens is any or restricted, and is required. With
@@ -506,13 +486,6 @@ export type AuthserverDelegateClientTokenExchange = {
   subject_token_audiences?: Array<string>
 }
 
-/**
- * IdentityFromToken extracts user identity (subject, name, email) directly from the
- * OAuth2 token-endpoint response body using gjson dot-notation paths. When set, the
- * embedded auth server skips the userinfo HTTP call entirely. Mirrors the CRD type
- * (cmd/thv-operator/api/v1beta1.IdentityFromTokenConfig) — the authoritative
- * trust-model and uniqueness documentation lives there.
- */
 export type AuthserverIdentityFromTokenRunConfig = {
   /**
    * EmailPath is the dot-notation path to the email address field.
@@ -529,24 +502,22 @@ export type AuthserverIdentityFromTokenRunConfig = {
   subject_path?: string
 }
 
-/**
- * InboundGrants declares canonical inbound grant configuration, including
- * SPIFFE client authentication, delegate clients, and issuer policy. A
- * non-nil value explicitly controls grant-family enablement.
- */
 export type AuthserverInboundGrantsRunConfig = {
+  /**
+   * JWTBearer configures RFC 7523 issuer policies.
+   */
   jwt_bearer?: AuthserverJwtBearerInboundGrantRunConfig
   /**
    * SPIFFEClientAuth associates SPIFFE principal patterns with explicit OAuth
    * client identities and permissions. See SPIFFEClientAuthRunConfig.
    */
   spiffe_client_auth?: Array<AuthserverSpiffeClientAuthRunConfig>
+  /**
+   * TokenExchange configures RFC 8693 inbound clients and issuer policies.
+   */
   token_exchange?: AuthserverTokenExchangeInboundGrantRunConfig
 }
 
-/**
- * JWTBearer configures RFC 7523 issuer policies.
- */
 export type AuthserverJwtBearerInboundGrantRunConfig = {
   issuer_policies?: Array<AuthserverJwtBearerIssuerPolicyRunConfig>
 }
@@ -563,13 +534,13 @@ export type AuthserverJwtBearerIssuerPolicyRunConfig = {
   max_assertion_age?: string
   single_tenant_issuer?: boolean
   subject_bindings?: Array<GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerSubjectBinding>
+  /**
+   * TenantClaim and SingleTenantIssuer mirror the JWTBearerGrantPolicy fields
+   * of the same names for the canonical config path.
+   */
   tenant_claim?: GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerClaimMatch
 }
 
-/**
- * OAuth2Config contains OAuth 2.0-specific configuration.
- * Required when Type is "oauth2", must be nil when Type is "oidc".
- */
 export type AuthserverOAuth2UpstreamRunConfig = {
   /**
    * AdditionalAuthorizationParams are extra query parameters to include in
@@ -623,7 +594,21 @@ export type AuthserverOAuth2UpstreamRunConfig = {
    * Mutually exclusive with ClientSecretEnvVar. Optional for public clients using PKCE.
    */
   client_secret_file?: string
+  /**
+   * DCRConfig enables RFC 7591 Dynamic Client Registration against the
+   * upstream authorization server. When set, the client credentials are
+   * obtained at runtime rather than being pre-provisioned via ClientID /
+   * ClientSecretFile / ClientSecretEnvVar, and ClientID must be left empty.
+   * Mutually exclusive with ClientID.
+   */
   dcr_config?: AuthserverDcrUpstreamConfig
+  /**
+   * IdentityFromToken extracts user identity (subject, name, email) directly from the
+   * OAuth2 token-endpoint response body using gjson dot-notation paths. When set, the
+   * embedded auth server skips the userinfo HTTP call entirely. Mirrors the CRD type
+   * (cmd/thv-operator/api/v1beta1.IdentityFromTokenConfig) — the authoritative
+   * trust-model and uniqueness documentation lives there.
+   */
   identity_from_token?: AuthserverIdentityFromTokenRunConfig
   /**
    * InsecureAllowHTTP permits plain-HTTP authorization, token and userinfo
@@ -709,14 +694,22 @@ export type AuthserverOAuth2UpstreamRunConfig = {
    * method is replaced with a new one at the next start.
    */
   token_endpoint_auth_method?: string
+  /**
+   * TokenResponseMapping configures custom field extraction from non-standard token responses.
+   * When set, the token exchange bypasses golang.org/x/oauth2 and extracts fields using
+   * the configured dot-notation paths.
+   */
   token_response_mapping?: AuthserverTokenResponseMappingRunConfig
+  /**
+   * UserInfo contains configuration for fetching user information.
+   * Optional: when nil, the upstream OAuth2 provider derives a deterministic
+   * subject by SHA-256-hashing the access token (with a "tk-" prefix) instead
+   * of calling a userinfo endpoint. OIDC providers always derive Subject from
+   * the ID token and are unaffected.
+   */
   userinfo?: AuthserverUserInfoRunConfig
 }
 
-/**
- * OIDCConfig contains OIDC-specific configuration.
- * Required when Type is "oidc", must be nil when Type is "oauth2".
- */
 export type AuthserverOidcUpstreamRunConfig = {
   /**
    * AdditionalAuthorizationParams are extra query parameters to include in
@@ -760,6 +753,13 @@ export type AuthserverOidcUpstreamRunConfig = {
    * Mutually exclusive with ClientSecretEnvVar. Optional for public clients using PKCE.
    */
   client_secret_file?: string
+  /**
+   * DCRConfig enables RFC 7591 Dynamic Client Registration against the
+   * upstream authorization server. When set, the client credentials are
+   * obtained at runtime rather than being pre-provisioned via ClientID /
+   * ClientSecretFile / ClientSecretEnvVar, and ClientID must be left empty.
+   * Mutually exclusive with ClientID.
+   */
   dcr_config?: AuthserverDcrUpstreamConfig
   /**
    * InsecureAllowHTTP permits a plain-HTTP issuer URL and HTTP discovery
@@ -819,20 +819,13 @@ export type AuthserverOidcUpstreamRunConfig = {
    * stable per user (e.g. Entra/Azure AD's "oid"). See upstream.OIDCConfig.
    */
   subject_claim?: string
+  /**
+   * UserInfoOverride allows customizing UserInfo fetching behavior for OIDC providers.
+   * By default, the UserInfo endpoint is discovered automatically via OIDC discovery.
+   */
   userinfo_override?: AuthserverUserInfoRunConfig
 }
 
-/**
- * RegistrationRateLimit bounds the unauthenticated /oauth/register
- * endpoint. If omitted, defaults to 1 registration per second with a
- * burst of 5. The limiter is per process, so the effective rate is the
- * configured rate multiplied by the replica count. The cap on how many
- * registered clients may exist at once is Storage.MaxDCRClients; unused
- * clients live 24 hours, so a caller at the full rate keeps up to
- * rate x replicas x 86400 of them alive, which at the defaults exceeds the
- * default cap within about 2.8 hours. The operator sets it from the
- * embedded auth server's registrationRateLimit.
- */
 export type AuthserverRegistrationRateLimitRunConfig = {
   /**
    * Burst is the number of registrations admitted at once before the rate
@@ -845,11 +838,6 @@ export type AuthserverRegistrationRateLimitRunConfig = {
   requests_per_second?: number
 }
 
-/**
- * EmbeddedAuthServerConfig contains configuration for the embedded OAuth2/OIDC authorization server.
- * When set, the proxy runner will start an embedded auth server that delegates to upstream IDPs.
- * This is the serializable RunConfig; secrets are referenced by file paths or env var names.
- */
 export type AuthserverRunConfig = {
   /**
    * AllowConfidentialClientRegistration permits Dynamic Client Registration
@@ -908,6 +896,11 @@ export type AuthserverRunConfig = {
    * ScopesSupported explicitly.
    */
   baseline_client_scopes?: Array<string>
+  /**
+   * CIMD controls client_id metadata document support. When enabled, the
+   * embedded authorization server accepts HTTPS URLs as client_id values
+   * and resolves them via the CIMD protocol instead of requiring DCR.
+   */
   cimd?: AuthserverCimdRunConfig
   /**
    * DelegateClients declares confidential OAuth clients to register at
@@ -990,6 +983,11 @@ export type AuthserverRunConfig = {
    * If empty, an ephemeral secret will be auto-generated (development only).
    */
   hmac_secret_files?: Array<string>
+  /**
+   * InboundGrants declares canonical inbound grant configuration, including
+   * SPIFFE client authentication, delegate clients, and issuer policy. A
+   * non-nil value explicitly controls grant-family enablement.
+   */
   inbound_grants?: AuthserverInboundGrantsRunConfig
   /**
    * InsecureAllowConfidentialOverLoopbackHTTP opts in to confidential clients
@@ -1023,6 +1021,17 @@ export type AuthserverRunConfig = {
    * Must be a valid HTTPS URL (or HTTP for localhost) without query, fragment, or trailing slash.
    */
   issuer?: string
+  /**
+   * RegistrationRateLimit bounds the unauthenticated /oauth/register
+   * endpoint. If omitted, defaults to 1 registration per second with a
+   * burst of 5. The limiter is per process, so the effective rate is the
+   * configured rate multiplied by the replica count. The cap on how many
+   * registered clients may exist at once is Storage.MaxDCRClients; unused
+   * clients live 24 hours, so a caller at the full rate keeps up to
+   * rate x replicas x 86400 of them alive, which at the defaults exceeds the
+   * default cap within about 2.8 hours. The operator sets it from the
+   * embedded auth server's registrationRateLimit.
+   */
   registration_rate_limit?: AuthserverRegistrationRateLimitRunConfig
   /**
    * SchemaVersion is the version of the RunConfig schema.
@@ -1033,14 +1042,30 @@ export type AuthserverRunConfig = {
    * If empty, defaults to registration.DefaultScopes (["openid", "profile", "email", "offline_access"]).
    */
   scopes_supported?: Array<string>
+  /**
+   * SigningKeyConfig configures the signing key provider for JWT operations.
+   * If nil or empty, an ephemeral signing key will be auto-generated (development only).
+   */
   signing_key_config?: AuthserverSigningKeyRunConfig
   /**
    * SPIFFETrustDomains declares SPIFFE trust roots. Each declaration must be
    * referenced by an InboundGrants.SPIFFEClientAuth entry.
    */
   spiffe_trust_domains?: Array<AuthserverSpiffeTrustDomainRunConfig>
+  /**
+   * Storage configures the storage backend for the auth server.
+   * If nil, defaults to in-memory storage.
+   */
   storage?: StorageRunConfig
+  /**
+   * TLSListener serves the auth server routes over TLS on port 8443, in
+   * addition to the MCP port. Required for spiffe_x509 client authentication.
+   */
   tls_listener?: AuthserverTlsListenerRunConfig
+  /**
+   * TokenLifespans configures the duration that various tokens are valid.
+   * If nil, defaults are applied (access: 1h, refresh: 7d, authCode: 10m).
+   */
   token_lifespans?: AuthserverTokenLifespanRunConfig
   /**
    * TrustedIssuers lists external OIDC trust declarations.
@@ -1056,6 +1081,18 @@ export type AuthserverRunConfig = {
    * visible from the config shape alone.
    */
   trusted_issuers?: Array<TokenexchangeTrustedIssuer>
+  /**
+   * UpstreamFilter configures an optional group-based filter that narrows the
+   * multi-upstream authorization chain per-request based on the first
+   * upstream's resolved identity. When nil, every request walks the full
+   * upstream chain in configured order (preserving behavior from before the
+   * filter hook existed).
+   *
+   * The filter is applied exactly once per authorization, on the first leg's
+   * callback. The mandatory first upstream (Upstreams[0]) is never filtered
+   * out. See pkg/authserver/upstreamfilter for the configuration schema and
+   * pkg/authserver/server/handlers for the runtime contract.
+   */
   upstream_filter?: UpstreamfilterGroupBasedFilterConfig
   /**
    * Upstreams configures connections to upstream Identity Providers for
@@ -1080,11 +1117,6 @@ export type AuthserverSpiffeBundleEndpointSourceRunConfig = {
   url?: string
 }
 
-/**
- * BundleSource declares exactly one trust-bundle source and is validated for
- * shape here. Only the file source is loaded in this build; bundle_endpoint
- * and workload_api are rejected by Validate.
- */
 export type AuthserverSpiffeBundleSourceRunConfig = {
   endpoint?: AuthserverSpiffeBundleEndpointSourceRunConfig
   file?: AuthserverSpiffeFileBundleSourceRunConfig
@@ -1142,6 +1174,11 @@ export type AuthserverSpiffeFileBundleSourceRunConfig = {
 }
 
 export type AuthserverSpiffeTrustDomainRunConfig = {
+  /**
+   * BundleSource declares exactly one trust-bundle source and is validated for
+   * shape here. Only the file source is loaded in this build; bundle_endpoint
+   * and workload_api are rejected by Validate.
+   */
   bundle_source?: AuthserverSpiffeBundleSourceRunConfig
   /**
    * Methods explicitly enables the supported credential types for this trust
@@ -1163,10 +1200,6 @@ export type AuthserverSpiffeWorkloadApiBundleSourceRunConfig = {
   [key: string]: unknown
 }
 
-/**
- * SigningKeyConfig configures the signing key provider for JWT operations.
- * If nil or empty, an ephemeral signing key will be auto-generated (development only).
- */
 export type AuthserverSigningKeyRunConfig = {
   /**
    * FallbackKeyFiles are filenames of additional keys for verification (relative to KeyDir).
@@ -1187,18 +1220,11 @@ export type AuthserverSigningKeyRunConfig = {
   signing_key_file?: string
 }
 
-/**
- * TLSListener serves the auth server routes over TLS on port 8443, in
- * addition to the MCP port. Required for spiffe_x509 client authentication.
- */
 export type AuthserverTlsListenerRunConfig = {
   cert_file?: string
   key_file?: string
 }
 
-/**
- * TokenExchange configures RFC 8693 inbound clients and issuer policies.
- */
 export type AuthserverTokenExchangeInboundGrantRunConfig = {
   delegate_clients?: Array<AuthserverDelegateClientRunConfig>
   issuer_policies?: Array<AuthserverTokenExchangeIssuerPolicyRunConfig>
@@ -1223,10 +1249,6 @@ export type AuthserverTokenExchangeIssuerPolicyRunConfig = {
   issuer_ref?: string
 }
 
-/**
- * TokenLifespans configures the duration that various tokens are valid.
- * If nil, defaults are applied (access: 1h, refresh: 7d, authCode: 10m).
- */
 export type AuthserverTokenLifespanRunConfig = {
   /**
    * AccessTokenLifespan is the duration that access tokens are valid.
@@ -1245,11 +1267,6 @@ export type AuthserverTokenLifespanRunConfig = {
   refresh_token_lifespan?: string
 }
 
-/**
- * TokenResponseMapping configures custom field extraction from non-standard token responses.
- * When set, the token exchange bypasses golang.org/x/oauth2 and extracts fields using
- * the configured dot-notation paths.
- */
 export type AuthserverTokenResponseMappingRunConfig = {
   /**
    * AccessTokenPath is the dot-notation path to the access token (required).
@@ -1294,7 +1311,15 @@ export type AuthserverUpstreamRunConfig = {
    * If empty when only one upstream is configured, defaults to "default".
    */
   name?: string
+  /**
+   * OAuth2Config contains OAuth 2.0-specific configuration.
+   * Required when Type is "oauth2", must be nil when Type is "oidc".
+   */
   oauth2_config?: AuthserverOAuth2UpstreamRunConfig
+  /**
+   * OIDCConfig contains OIDC-specific configuration.
+   * Required when Type is "oidc", must be nil when Type is "oauth2".
+   */
   oidc_config?: AuthserverOidcUpstreamRunConfig
   /**
    * Required controls whether this upstream must be reachable at startup.
@@ -1310,10 +1335,6 @@ export type AuthserverUpstreamRunConfig = {
   type?: string
 }
 
-/**
- * FieldMapping contains custom field mapping configuration for non-standard providers.
- * If nil, standard OIDC field names are used ("sub", "name", "email").
- */
 export type AuthserverUserInfoFieldMappingRunConfig = {
   /**
    * EmailFields is an ordered list of field names to try for the email address.
@@ -1335,13 +1356,6 @@ export type AuthserverUserInfoFieldMappingRunConfig = {
   subject_fields?: Array<string>
 }
 
-/**
- * UserInfo contains configuration for fetching user information.
- * Optional: when nil, the upstream OAuth2 provider derives a deterministic
- * subject by SHA-256-hashing the access token (with a "tk-" prefix) instead
- * of calling a userinfo endpoint. OIDC providers always derive Subject from
- * the ID token and are unaffected.
- */
 export type AuthserverUserInfoRunConfig = {
   /**
    * AdditionalHeaders contains extra headers to include in the userinfo request.
@@ -1354,6 +1368,10 @@ export type AuthserverUserInfoRunConfig = {
    * EndpointURL is the URL of the userinfo endpoint.
    */
   endpoint_url?: string
+  /**
+   * FieldMapping contains custom field mapping configuration for non-standard providers.
+   * If nil, standard OIDC field names are used ("sub", "name", "email").
+   */
   field_mapping?: AuthserverUserInfoFieldMappingRunConfig
   /**
    * HTTPMethod is the HTTP method to use for the userinfo request.
@@ -1439,9 +1457,6 @@ export type CoreWorkload = {
   url?: string
 }
 
-/**
- * AWSStsConfig contains AWS STS token exchange configuration for accessing AWS services
- */
 export type GithubComStacklokToolhivePkgAuthAwsstsConfig = {
   /**
    * FallbackRoleArn is the IAM role ARN to assume when no role mapping matches.
@@ -1512,11 +1527,6 @@ export type GithubComStacklokToolhivePkgAuthAwsstsRoleMapping = {
   role_arn?: string
 }
 
-/**
- * UpstreamSwapConfig contains configuration for upstream token swap middleware.
- * When set along with EmbeddedAuthServerConfig, this middleware exchanges ToolHive JWTs
- * for upstream IdP tokens before forwarding requests to the MCP server.
- */
 export type GithubComStacklokToolhivePkgAuthUpstreamswapConfig = {
   /**
    * CustomHeaderName is the header name when HeaderStrategy is "custom".
@@ -1536,10 +1546,6 @@ export type GithubComStacklokToolhivePkgAuthUpstreamswapConfig = {
 export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerAssertionType =
   'jwt_bearer' | 'id_jag' | 'wag'
 
-/**
- * TenantClaim and SingleTenantIssuer mirror the JWTBearerGrantPolicy fields
- * of the same names for the canonical config path.
- */
 export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerClaimMatch =
   {
     name?: string
@@ -1559,10 +1565,6 @@ export type GithubComStacklokToolhivePkgAuthserverServerTokenexchangeJwtBearerSu
     subject?: string
   }
 
-/**
- * DEPRECATED: Middleware configuration.
- * AuthzConfig contains the authorization configuration
- */
 export type GithubComStacklokToolhivePkgAuthzConfig = {
   /**
    * Type is the type of authorization configuration (e.g., "cedarv1").
@@ -1574,9 +1576,6 @@ export type GithubComStacklokToolhivePkgAuthzConfig = {
   version?: string
 }
 
-/**
- * ClientType is the type of MCP client
- */
 export type GithubComStacklokToolhivePkgClientClientApp =
   | 'roo-code'
   | 'cline'
@@ -1604,8 +1603,12 @@ export type GithubComStacklokToolhivePkgClientClientApp =
   | 'copilot-cli'
   | 'qoder'
   | 'pi'
+  | 't3-code'
 
 export type GithubComStacklokToolhivePkgClientClientAppStatus = {
+  /**
+   * ClientType is the type of MCP client
+   */
   client_type?: GithubComStacklokToolhivePkgClientClientApp
   /**
    * Installed indicates whether the client is installed on the system
@@ -1644,10 +1647,6 @@ export type GithubComStacklokToolhivePkgPluginsBuildResult = {
   reference?: string
 }
 
-/**
- * Components is the inventory of component types declared by the plugin
- * (e.g. {"commands": 3, "skills": 2}). Extracted from the OCI artifact.
- */
 export type GithubComStacklokToolhivePkgPluginsComponentInventory = {
   [key: string]: number
 }
@@ -1670,20 +1669,18 @@ export type GithubComStacklokToolhivePkgPluginsDependency = {
   reference?: string
 }
 
-/**
- * Status is the current installation status.
- */
 export type GithubComStacklokToolhivePkgPluginsInstallStatus =
   'installed' | 'pending' | 'failed'
 
-/**
- * InstalledPlugin contains the full installation record.
- */
 export type GithubComStacklokToolhivePkgPluginsInstalledPlugin = {
   /**
    * Clients is the list of client identifiers the plugin is installed for.
    */
   clients?: Array<string>
+  /**
+   * Components is the inventory of component types declared by the plugin
+   * (e.g. {"commands": 3, "skills": 2}). Extracted from the OCI artifact.
+   */
   components?: GithubComStacklokToolhivePkgPluginsComponentInventory
   /**
    * Dependencies is the list of external plugin dependencies.
@@ -1704,6 +1701,9 @@ export type GithubComStacklokToolhivePkgPluginsInstalledPlugin = {
    * not an absence.
    */
   managed?: boolean
+  /**
+   * Metadata contains the plugin's metadata.
+   */
   metadata?: GithubComStacklokToolhivePkgPluginsPluginMetadata
   /**
    * ProjectRoot is the project root path for project-scoped plugins. Empty for user-scoped.
@@ -1713,11 +1713,17 @@ export type GithubComStacklokToolhivePkgPluginsInstalledPlugin = {
    * Reference is the full OCI reference (e.g. ghcr.io/org/plugin:v1).
    */
   reference?: string
+  /**
+   * Scope is the installation scope (user or project).
+   */
   scope?: GithubComStacklokToolhivePkgPluginsScope
   /**
    * Signature is the optional signing signature for the plugin artifact.
    */
   signature?: string
+  /**
+   * Status is the current installation status.
+   */
   status?: GithubComStacklokToolhivePkgPluginsInstallStatus
   /**
    * Tag is the OCI tag (e.g. v1.0.0).
@@ -1787,7 +1793,13 @@ export type GithubComStacklokToolhivePkgPluginsPluginFileEntry = {
 }
 
 export type GithubComStacklokToolhivePkgPluginsPluginInfo = {
+  /**
+   * InstalledPlugin contains the full installation record.
+   */
   installed_plugin?: GithubComStacklokToolhivePkgPluginsInstalledPlugin
+  /**
+   * Metadata contains the plugin's metadata.
+   */
   metadata?: GithubComStacklokToolhivePkgPluginsPluginMetadata
   /**
    * ProjectScopeDegradedClients lists the client types for which a
@@ -1799,6 +1811,10 @@ export type GithubComStacklokToolhivePkgPluginsPluginInfo = {
    * is deterministic from scope + client type).
    */
   project_scope_degraded_clients?: Array<string>
+  /**
+   * Provenance is the signer identity the project's lock file records for
+   * this plugin, when project-scoped and lock-managed.
+   */
   provenance?: GithubComStacklokToolhivePkgPluginsProvenanceInfo
   /**
    * TrustUnrecorded reports that the project's lock file has an entry for
@@ -1826,9 +1842,6 @@ export type GithubComStacklokToolhivePkgPluginsPluginInfo = {
   unsigned?: boolean
 }
 
-/**
- * Metadata contains the plugin's metadata.
- */
 export type GithubComStacklokToolhivePkgPluginsPluginMetadata = {
   /**
    * Author is the plugin author or maintainer.
@@ -1856,10 +1869,6 @@ export type GithubComStacklokToolhivePkgPluginsPluginMetadata = {
   version?: string
 }
 
-/**
- * Provenance is the signer identity the project's lock file records
- * for this skill, when project-scoped and lock-managed.
- */
 export type GithubComStacklokToolhivePkgPluginsProvenanceInfo = {
   /**
    * CertIssuer is the OIDC issuer that authenticated the signer.
@@ -1904,9 +1913,6 @@ export type GithubComStacklokToolhivePkgPluginsProvenanceInfo = {
   sigstore_url?: string
 }
 
-/**
- * Scope for the installation
- */
 export type GithubComStacklokToolhivePkgPluginsScope = 'user' | 'project'
 
 export type GithubComStacklokToolhivePkgPluginsSyncResult = {
@@ -1977,10 +1983,6 @@ export type GithubComStacklokToolhivePkgPluginsValidationResult = {
   warnings?: Array<string>
 }
 
-/**
- * AuthConfig contains the non-secret OAuth configuration when auth is configured.
- * Nil when auth_status is "none".
- */
 export type GithubComStacklokToolhivePkgRegistryOAuthPublicConfig = {
   audience?: string
   client_id?: string
@@ -1988,9 +1990,6 @@ export type GithubComStacklokToolhivePkgRegistryOAuthPublicConfig = {
   scopes?: Array<string>
 }
 
-/**
- * HeaderForward contains configuration for injecting headers into requests to remote servers.
- */
 export type GithubComStacklokToolhivePkgRunnerHeaderForwardConfig = {
   /**
    * AddHeadersFromSecret is a map of header names to secret names.
@@ -2054,18 +2053,29 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * exposing the proxy publicly must configure an explicit allowlist.
    */
   allowed_origins?: Array<string>
+  /**
+   * DEPRECATED: Middleware configuration.
+   * AuditConfig contains the audit logging configuration
+   */
   audit_config?: AuditConfig
   /**
    * DEPRECATED: Middleware configuration.
    * AuditConfigPath is the path to the audit configuration file
    */
   audit_config_path?: string
+  /**
+   * DEPRECATED: Middleware configuration.
+   * AuthzConfig contains the authorization configuration
+   */
   authz_config?: GithubComStacklokToolhivePkgAuthzConfig
   /**
    * DEPRECATED: Middleware configuration.
    * AuthzConfigPath is the path to the authorization configuration file
    */
   authz_config_path?: string
+  /**
+   * AWSStsConfig contains AWS STS token exchange configuration for accessing AWS services
+   */
   aws_sts_config?: GithubComStacklokToolhivePkgAuthAwsstsConfig
   /**
    * BaseName is the base name used for the container (without prefixes)
@@ -2089,6 +2099,11 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Debug indicates whether debug mode is enabled
    */
   debug?: boolean
+  /**
+   * EmbeddedAuthServerConfig contains configuration for the embedded OAuth2/OIDC authorization server.
+   * When set, the proxy runner will start an embedded auth server that delegates to upstream IDPs.
+   * This is the serializable RunConfig; secrets are referenced by file paths or env var names.
+   */
   embedded_auth_server_config?: AuthserverRunConfig
   /**
    * EndpointPrefix is an explicit prefix to prepend to SSE endpoint URLs.
@@ -2110,16 +2125,26 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Group is the name of the group this workload belongs to, if any
    */
   group?: string
+  /**
+   * HeaderForward contains configuration for injecting headers into requests to remote servers.
+   */
   header_forward?: GithubComStacklokToolhivePkgRunnerHeaderForwardConfig
   /**
    * Host is the host for the HTTP proxy
    */
   host?: string
+  /**
+   * IgnoreConfig contains configuration for ignore processing
+   */
   ignore_config?: IgnoreConfig
   /**
    * Image is the Docker image to run
    */
   image?: string
+  /**
+   * Instructions sets the instructions clients receive in the server's
+   * initialize and server/discover results.
+   */
   instructions?: InstructionsConfig
   /**
    * IsolateNetwork indicates whether to isolate the network for the container
@@ -2162,6 +2187,10 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Name is the name of the MCP server
    */
   name?: string
+  /**
+   * DEPRECATED: Middleware configuration.
+   * OIDCConfig contains OIDC configuration
+   */
   oidc_config?: AuthTokenValidatorConfig
   /**
    * PermissionProfileNameOrPath is the name or path of the permission profile
@@ -2190,6 +2219,10 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Publish lists ports to publish to the host in format "hostPort:containerPort"
    */
   publish?: Array<string>
+  /**
+   * RateLimitConfig contains the CRD rate limiting configuration.
+   * When set, rate limiting middleware is added to the proxy middleware chain.
+   */
   rate_limit_config?: V1Beta1RateLimitConfig
   /**
    * RateLimitNamespace is the Kubernetes namespace for Redis key derivation.
@@ -2217,12 +2250,24 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * Empty when the server was not discovered via registry lookup.
    */
   registry_url?: string
+  /**
+   * RemoteAuthConfig contains OAuth configuration for remote MCP servers
+   */
   remote_auth_config?: RemoteConfig
   /**
    * RemoteURL is the URL of the remote MCP server (if running remotely)
    */
   remote_url?: string
+  /**
+   * RuntimeConfig allows overriding the default runtime configuration
+   * for this specific workload (base images and packages)
+   */
   runtime_config?: TemplatesRuntimeConfig
+  /**
+   * ScalingConfig contains configuration for horizontal scaling of the proxy runner.
+   * Only applicable when running in Kubernetes with the ToolHive operator.
+   * When nil, no scaling configuration is applied (single-replica default behavior).
+   */
   scaling_config?: GithubComStacklokToolhivePkgRunnerScalingConfig
   /**
    * SchemaVersion is the version of the RunConfig schema
@@ -2264,12 +2309,19 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * TargetPort is the port for the container to expose (only applicable to SSE transport)
    */
   target_port?: number
+  /**
+   * DEPRECATED: Middleware configuration.
+   * TelemetryConfig contains the OpenTelemetry configuration
+   */
   telemetry_config?: TelemetryConfig
   /**
    * DEPRECATED: No longer appears to be used.
    * ThvCABundle is the path to the CA certificate bundle for ToolHive HTTP operations
    */
   thv_ca_bundle?: string
+  /**
+   * TokenExchangeConfig contains token exchange configuration for external authentication
+   */
   token_exchange_config?: TokenexchangeConfig
   /**
    * DEPRECATED: Middleware configuration.
@@ -2291,6 +2343,11 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * TrustProxyHeaders indicates whether to trust X-Forwarded-* headers from reverse proxies
    */
   trust_proxy_headers?: boolean
+  /**
+   * UpstreamSwapConfig contains configuration for upstream token swap middleware.
+   * When set along with EmbeddedAuthServerConfig, this middleware exchanges ToolHive JWTs
+   * for upstream IdP tokens before forwarding requests to the MCP server.
+   */
   upstream_swap_config?: GithubComStacklokToolhivePkgAuthUpstreamswapConfig
   /**
    * ValidatingWebhooks contains the configuration for validating webhook middleware.
@@ -2303,11 +2360,6 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
   volumes?: Array<string>
 }
 
-/**
- * ScalingConfig contains configuration for horizontal scaling of the proxy runner.
- * Only applicable when running in Kubernetes with the ToolHive operator.
- * When nil, no scaling configuration is applied (single-replica default behavior).
- */
 export type GithubComStacklokToolhivePkgRunnerScalingConfig = {
   /**
    * BackendReplicas is the desired StatefulSet replica count for the proxy runner backend.
@@ -2315,15 +2367,15 @@ export type GithubComStacklokToolhivePkgRunnerScalingConfig = {
    * When set (including 0), the value is an explicit replica count.
    */
   backend_replicas?: number
+  /**
+   * SessionRedis holds non-sensitive Redis connection parameters for distributed session storage.
+   * Populated only when MCPServer.spec.sessionStorage.provider == "redis".
+   * The Redis password is not included — it is injected as env var THV_SESSION_REDIS_PASSWORD.
+   * +optional
+   */
   session_redis?: GithubComStacklokToolhivePkgRunnerSessionRedisConfig
 }
 
-/**
- * SessionRedis holds non-sensitive Redis connection parameters for distributed session storage.
- * Populated only when MCPServer.spec.sessionStorage.provider == "redis".
- * The Redis password is not included — it is injected as env var THV_SESSION_REDIS_PASSWORD.
- * +optional
- */
 export type GithubComStacklokToolhivePkgRunnerSessionRedisConfig = {
   /**
    * Address is the Redis server address (host:port).
@@ -2343,6 +2395,10 @@ export type GithubComStacklokToolhivePkgRunnerSessionRedisConfig = {
    * a prefix scoped to the MCPServer or MCPRemoteProxy.
    */
   key_prefix?: string
+  /**
+   * TLS enables TLS for session storage and rate limiting. An empty
+   * configuration verifies the Redis server using system roots.
+   */
   tls?: RedisconfigTlsConfig
 }
 
@@ -2379,9 +2435,6 @@ export type GithubComStacklokToolhivePkgSkillsDependency = {
   reference?: string
 }
 
-/**
- * Reason is a typed failure reason when Status is UpgradeStatusFailed.
- */
 export type GithubComStacklokToolhivePkgSkillsFailureReason =
   | 'registry-unreachable'
   | 'digest-missing'
@@ -2412,18 +2465,15 @@ export type GithubComStacklokToolhivePkgSkillsFinding = {
    * Rule is the stable ID of the check that produced the finding.
    */
   rule?: string
+  /**
+   * Severity is "error" or "warning".
+   */
   severity?: GithubComStacklokToolhivePkgSkillsSeverity
 }
 
-/**
- * Status is the current installation status.
- */
 export type GithubComStacklokToolhivePkgSkillsInstallStatus =
   'installed' | 'pending' | 'failed'
 
-/**
- * InstalledSkill contains the full installation record.
- */
 export type GithubComStacklokToolhivePkgSkillsInstalledSkill = {
   /**
    * Clients is the list of client identifiers the skill is installed for.
@@ -2448,6 +2498,9 @@ export type GithubComStacklokToolhivePkgSkillsInstalledSkill = {
    * omitempty: false is an observable state (unmanaged), not an absence.
    */
   managed?: boolean
+  /**
+   * Metadata contains the skill's metadata.
+   */
   metadata?: GithubComStacklokToolhivePkgSkillsSkillMetadata
   /**
    * ProjectRoot is the project root path for project-scoped skills. Empty for user-scoped.
@@ -2457,7 +2510,13 @@ export type GithubComStacklokToolhivePkgSkillsInstalledSkill = {
    * Reference is the full OCI reference (e.g. ghcr.io/org/skill:v1).
    */
   reference?: string
+  /**
+   * Scope is the installation scope (user or project).
+   */
   scope?: GithubComStacklokToolhivePkgSkillsScope
+  /**
+   * Status is the current installation status.
+   */
   status?: GithubComStacklokToolhivePkgSkillsInstallStatus
   /**
    * Tag is the OCI tag (e.g. v1.0.0).
@@ -2488,10 +2547,6 @@ export type GithubComStacklokToolhivePkgSkillsLocalBuild = {
   version?: string
 }
 
-/**
- * Provenance is the signer identity the project's lock file records
- * for this skill, when project-scoped and lock-managed.
- */
 export type GithubComStacklokToolhivePkgSkillsProvenanceInfo = {
   /**
    * CertIssuer is the OIDC issuer that authenticated the signer.
@@ -2536,14 +2591,8 @@ export type GithubComStacklokToolhivePkgSkillsProvenanceInfo = {
   sigstore_url?: string
 }
 
-/**
- * Scope for the installation
- */
 export type GithubComStacklokToolhivePkgSkillsScope = 'user' | 'project'
 
-/**
- * Severity is "error" or "warning".
- */
 export type GithubComStacklokToolhivePkgSkillsSeverity = 'error' | 'warning'
 
 export type GithubComStacklokToolhivePkgSkillsSkillContent = {
@@ -2585,8 +2634,18 @@ export type GithubComStacklokToolhivePkgSkillsSkillFileEntry = {
 }
 
 export type GithubComStacklokToolhivePkgSkillsSkillInfo = {
+  /**
+   * InstalledSkill contains the full installation record.
+   */
   installed_skill?: GithubComStacklokToolhivePkgSkillsInstalledSkill
+  /**
+   * Metadata contains the skill's metadata.
+   */
   metadata?: GithubComStacklokToolhivePkgSkillsSkillMetadata
+  /**
+   * Provenance is the signer identity the project's lock file records
+   * for this skill, when project-scoped and lock-managed.
+   */
   provenance?: GithubComStacklokToolhivePkgSkillsProvenanceInfo
   /**
    * Unsigned reports that the lock file records an explicit unsigned
@@ -2595,9 +2654,6 @@ export type GithubComStacklokToolhivePkgSkillsSkillInfo = {
   unsigned?: boolean
 }
 
-/**
- * Metadata contains the skill's metadata.
- */
 export type GithubComStacklokToolhivePkgSkillsSkillMetadata = {
   /**
    * Author is the skill author or maintainer.
@@ -2630,6 +2686,9 @@ export type GithubComStacklokToolhivePkgSkillsSyncFailure = {
    * Name is the skill name that failed.
    */
   name?: string
+  /**
+   * Reason is a typed failure reason for CI and automation.
+   */
   reason?: GithubComStacklokToolhivePkgSkillsFailureReason
 }
 
@@ -2701,7 +2760,13 @@ export type GithubComStacklokToolhivePkgSkillsUpgradeOutcome = {
    * OldDigest is the digest pinned in the lock file before this operation.
    */
   old_digest?: string
+  /**
+   * Reason is a typed failure reason when Status is UpgradeStatusFailed.
+   */
   reason?: GithubComStacklokToolhivePkgSkillsFailureReason
+  /**
+   * Status is the outcome of the upgrade attempt.
+   */
   status?: GithubComStacklokToolhivePkgSkillsUpgradeStatus
   /**
    * TrustAnchorChanged reports that the operation selected a different
@@ -2717,9 +2782,6 @@ export type GithubComStacklokToolhivePkgSkillsUpgradeResult = {
   outcomes?: Array<GithubComStacklokToolhivePkgSkillsUpgradeOutcome>
 }
 
-/**
- * Status is the outcome of the upgrade attempt.
- */
 export type GithubComStacklokToolhivePkgSkillsUpgradeStatus =
   | 'upgraded'
   | 'up-to-date'
@@ -2750,6 +2812,9 @@ export type GithubComStacklokToolhivePkgSkillsValidationResult = {
 }
 
 export type GithubComStacklokToolhivePkgWebhookConfig = {
+  /**
+   * FailurePolicy determines behavior when the webhook call fails.
+   */
   failure_policy?: GithubComStacklokToolhivePkgWebhookFailurePolicy
   /**
    * HMACSecretRef is an optional reference to an HMAC secret for payload signing.
@@ -2763,6 +2828,9 @@ export type GithubComStacklokToolhivePkgWebhookConfig = {
    * Timeout is the maximum time to wait for a webhook response.
    */
   timeout?: number
+  /**
+   * TLSConfig holds optional TLS configuration (CA bundles, client certs).
+   */
   tls_config?: GithubComStacklokToolhivePkgWebhookTlsConfig
   /**
    * URL is the HTTPS endpoint to call.
@@ -2770,14 +2838,8 @@ export type GithubComStacklokToolhivePkgWebhookConfig = {
   url?: string
 }
 
-/**
- * FailurePolicy determines behavior when the webhook call fails.
- */
 export type GithubComStacklokToolhivePkgWebhookFailurePolicy = 'fail' | 'ignore'
 
-/**
- * TLSConfig holds optional TLS configuration (CA bundles, client certs).
- */
 export type GithubComStacklokToolhivePkgWebhookTlsConfig = {
   /**
    * CABundlePath is the path to a CA certificate bundle for server verification.
@@ -2798,20 +2860,24 @@ export type GithubComStacklokToolhivePkgWebhookTlsConfig = {
   insecure_skip_verify?: boolean
 }
 
-/**
- * Result is the upgrade-check outcome for the workload. It carries only
- * metadata (status, image references, drift) and never secret values.
- */
 export type GithubComStacklokToolhivePkgWorkloadsUpgradeCheckResult = {
   /**
    * CandidateImage is the image reference the registry currently reports.
    */
   candidate_image?: string
+  /**
+   * ConfigDrift describes posture differences (transport, permission profile)
+   * between the workload and the candidate registry entry.
+   */
   config_drift?: GithubComStacklokToolhivePkgWorkloadsUpgradeConfigDrift
   /**
    * CurrentImage is the image reference the workload is currently running.
    */
   current_image?: string
+  /**
+   * EnvVarDrift describes environment variables the candidate registry entry
+   * declares that differ from the workload's current configuration.
+   */
   env_var_drift?: GithubComStacklokToolhivePkgWorkloadsUpgradeEnvVarDrift
   /**
    * Reason provides additional context, primarily for StatusUnknown.
@@ -2822,6 +2888,9 @@ export type GithubComStacklokToolhivePkgWorkloadsUpgradeCheckResult = {
    * Empty when the workload is not registry-sourced.
    */
   registry_server?: string
+  /**
+   * Status is the upgrade status for the workload.
+   */
   status?: GithubComStacklokToolhivePkgWorkloadsUpgradeUpgradeStatus
   /**
    * WorkloadName is the name of the workload that was checked.
@@ -2829,19 +2898,19 @@ export type GithubComStacklokToolhivePkgWorkloadsUpgradeCheckResult = {
   workload_name?: string
 }
 
-/**
- * ConfigDrift describes posture differences (transport, permission profile)
- * between the workload and the candidate registry entry.
- */
 export type GithubComStacklokToolhivePkgWorkloadsUpgradeConfigDrift = {
+  /**
+   * PermissionProfile is set when the candidate's permission profile differs
+   * from the workload's current profile.
+   */
   permission_profile?: GithubComStacklokToolhivePkgWorkloadsUpgradeStringChange
+  /**
+   * Transport is set when the candidate's transport differs from the
+   * workload's current transport.
+   */
   transport?: GithubComStacklokToolhivePkgWorkloadsUpgradeStringChange
 }
 
-/**
- * EnvVarDrift describes environment variables the candidate registry entry
- * declares that differ from the workload's current configuration.
- */
 export type GithubComStacklokToolhivePkgWorkloadsUpgradeEnvVarDrift = {
   /**
    * Added lists environment variables the candidate declares that the
@@ -2882,18 +2951,11 @@ export type GithubComStacklokToolhivePkgWorkloadsUpgradeEnvVarInfo = {
   secret?: boolean
 }
 
-/**
- * PermissionProfile is set when the candidate's permission profile differs
- * from the workload's current profile.
- */
 export type GithubComStacklokToolhivePkgWorkloadsUpgradeStringChange = {
   from?: string
   to?: string
 }
 
-/**
- * Status is the upgrade status for the workload.
- */
 export type GithubComStacklokToolhivePkgWorkloadsUpgradeUpgradeStatus =
   | 'up-to-date'
   | 'upgrade-available'
@@ -2901,9 +2963,6 @@ export type GithubComStacklokToolhivePkgWorkloadsUpgradeUpgradeStatus =
   | 'server-not-found'
   | 'unknown'
 
-/**
- * IgnoreConfig contains configuration for ignore processing
- */
 export type IgnoreConfig = {
   /**
    * Whether to load global ignore patterns
@@ -2915,10 +2974,6 @@ export type IgnoreConfig = {
   printOverlays?: boolean
 }
 
-/**
- * Instructions sets the instructions clients receive in the server's
- * initialize and server/discover results.
- */
 export type InstructionsConfig = {
   /**
    * Mode says how value combines with the instructions the server returns.
@@ -3034,6 +3089,9 @@ export type ModelPackage = {
    * RunTimeHint suggests the appropriate runtime for the package
    */
   runtimeHint?: string
+  /**
+   * Transport is required and specifies the transport protocol configuration
+   */
   transport?: ModelTransport
   /**
    * Version is the package version (required for npm, pypi, nuget; optional for mcpb; not used by oci where version is in the identifier)
@@ -3048,9 +3106,6 @@ export type ModelRepository = {
   url?: string
 }
 
-/**
- * Transport is required and specifies the transport protocol configuration
- */
 export type ModelTransport = {
   headers?: Array<ModelKeyValueInput>
   type?: string
@@ -3060,9 +3115,6 @@ export type ModelTransport = {
   }
 }
 
-/**
- * Inbound defines inbound network permissions
- */
 export type PermissionsInboundNetworkPermissions = {
   /**
    * AllowHost is a list of allowed hosts for inbound connections
@@ -3070,22 +3122,22 @@ export type PermissionsInboundNetworkPermissions = {
   allow_host?: Array<string>
 }
 
-/**
- * Network defines network permissions
- */
 export type PermissionsNetworkPermissions = {
+  /**
+   * Inbound defines inbound network permissions
+   */
   inbound?: PermissionsInboundNetworkPermissions
   /**
    * Mode specifies the network mode for the container (e.g., "host", "bridge", "none")
    * When empty, the default container runtime network mode is used
    */
   mode?: string
+  /**
+   * Outbound defines outbound network permissions
+   */
   outbound?: PermissionsOutboundNetworkPermissions
 }
 
-/**
- * Outbound defines outbound network permissions
- */
 export type PermissionsOutboundNetworkPermissions = {
   /**
    * AllowHost is a list of allowed hosts
@@ -3101,14 +3153,14 @@ export type PermissionsOutboundNetworkPermissions = {
   insecure_allow_all?: boolean
 }
 
-/**
- * Permission profile to apply
- */
 export type PermissionsProfile = {
   /**
    * Name is the name of the profile
    */
   name?: string
+  /**
+   * Network defines network permissions
+   */
   network?: PermissionsNetworkPermissions
   /**
    * Privileged indicates whether the container should run in privileged mode
@@ -3131,14 +3183,8 @@ export type PermissionsProfile = {
   write?: Array<string>
 }
 
-/**
- * Type of registry (file, url, or default)
- */
 export type PkgApiV1RegistryType = 'file' | 'url' | 'api' | 'default'
 
-/**
- * OAuth authentication configuration (optional)
- */
 export type PkgApiV1UpdateRegistryAuthRequest = {
   /**
    * OAuth audience (optional)
@@ -3170,6 +3216,9 @@ export type PkgApiV1UpdateRegistryRequest = {
    * MCP Registry API URL
    */
   api_url?: string
+  /**
+   * OAuth authentication configuration (optional)
+   */
   auth?: PkgApiV1UpdateRegistryAuthRequest
   /**
    * Local registry file path
@@ -3268,6 +3317,9 @@ export type PkgApiV1CreateClientRequest = {
    * Groups is the list of groups configured on the client.
    */
   groups?: Array<string>
+  /**
+   * Name is the type of the client to register.
+   */
   name?: GithubComStacklokToolhivePkgClientClientApp
 }
 
@@ -3276,6 +3328,9 @@ export type PkgApiV1CreateClientResponse = {
    * Groups is the list of groups configured on the client.
    */
   groups?: Array<string>
+  /**
+   * Name is the type of the client that was registered.
+   */
   name?: GithubComStacklokToolhivePkgClientClientApp
 }
 
@@ -3327,6 +3382,10 @@ export type PkgApiV1CreateRequest = {
    * Group name this workload belongs to
    */
   group?: string
+  /**
+   * HeaderForward configures headers to inject into requests to remote MCP servers.
+   * Use this to add custom headers like X-Tenant-ID or correlation IDs.
+   */
   header_forward?: PkgApiV1HeaderForwardConfig
   headers?: Array<RegistryHeader>
   /**
@@ -3355,7 +3414,13 @@ export type PkgApiV1CreateRequest = {
    */
   network_isolation?: boolean
   oauth_config?: PkgApiV1RemoteOAuthConfig
+  /**
+   * OIDC configuration options
+   */
   oidc?: PkgApiV1OidcOptions
+  /**
+   * Permission profile to apply
+   */
   permission_profile?: PermissionsProfile
   /**
    * Proxy mode to use
@@ -3379,6 +3444,15 @@ export type PkgApiV1CreateRequest = {
    * Registry is the optional registry name to resolve the server from (e.g. "default").
    */
   registry?: string
+  /**
+   * RuntimeConfig is accepted on create/update when image is a protocol
+   * URI such as go://, npx://, or uvx://. GET responses may include
+   * runtime_config for existing workloads; on update it may be sent back
+   * unchanged even with a built/non-protocol image, as long as it exactly
+   * matches the persisted config and the image and URL are unchanged - it
+   * is then preserved rather than applied to a rebuild. Any other
+   * runtime_config on a non-protocol image is rejected.
+   */
   runtime_config?: TemplatesRuntimeConfig
   /**
    * Secret parameters to inject
@@ -3469,6 +3543,10 @@ export type PkgApiV1CreateWorkloadResponse = {
  * Response containing registry details
  */
 export type PkgApiV1GetRegistryResponse = {
+  /**
+   * AuthConfig contains the non-secret OAuth configuration when auth is configured.
+   * Nil when auth_status is "none".
+   */
   auth_config?: GithubComStacklokToolhivePkgRegistryOAuthPublicConfig
   /**
    * AuthStatus is one of: "none", "configured", "authenticated".
@@ -3488,6 +3566,9 @@ export type PkgApiV1GetRegistryResponse = {
    * Name of the registry
    */
   name?: string
+  /**
+   * Full registry data
+   */
   registry?: RegistryRegistry
   /**
    * Number of servers in the registry
@@ -3497,6 +3578,9 @@ export type PkgApiV1GetRegistryResponse = {
    * Source of the registry (URL, file path, or empty string for built-in)
    */
   source?: string
+  /**
+   * Type of registry (file, url, or default)
+   */
   type?: PkgApiV1RegistryType
   /**
    * Version of the registry schema
@@ -3508,6 +3592,9 @@ export type PkgApiV1GetRegistryResponse = {
  * Response containing secrets provider details
  */
 export type PkgApiV1GetSecretsProviderResponse = {
+  /**
+   * Capabilities of the secrets provider
+   */
   capabilities?: PkgApiV1ProviderCapabilitiesResponse
   /**
    * Name of the secrets provider
@@ -3527,7 +3614,13 @@ export type PkgApiV1GetServerResponse = {
    * Indicates if this is a remote server
    */
   is_remote?: boolean
+  /**
+   * Remote server details (if it's a remote server)
+   */
   remote_server?: RegistryRemoteServerMetadata
+  /**
+   * Container server details (if it's a container server)
+   */
   server?: RegistryImageMetadata
 }
 
@@ -3539,8 +3632,7 @@ export type PkgApiV1GroupListResponse = {
 }
 
 /**
- * HeaderForward configures headers to inject into requests to remote MCP servers.
- * Use this to add custom headers like X-Tenant-ID or correlation IDs.
+ * Configuration for injecting headers into requests to remote MCP servers
  */
 export type PkgApiV1HeaderForwardConfig = {
   /**
@@ -3599,6 +3691,9 @@ export type PkgApiV1InstallPluginRequest = {
    * project-scoped, and pinned in the lock file from then on.
    */
   public_key?: string
+  /**
+   * Scope for the installation
+   */
   scope?: GithubComStacklokToolhivePkgPluginsScope
   /**
    * Version to install (empty means latest)
@@ -3610,7 +3705,15 @@ export type PkgApiV1InstallPluginRequest = {
  * Response after successfully installing a plugin
  */
 export type PkgApiV1InstallPluginResponse = {
+  /**
+   * The installed plugin
+   */
   plugin?: GithubComStacklokToolhivePkgPluginsInstalledPlugin
+  /**
+   * The signer identity trust-on-first-use pinned for this install, when
+   * the artifact was verified. Omitted for unsigned or non-lock-managed
+   * installs.
+   */
   provenance?: GithubComStacklokToolhivePkgPluginsProvenanceInfo
   /**
    * Whether the install was recorded as an explicit unsigned exception.
@@ -3658,6 +3761,9 @@ export type PkgApiV1InstallSkillRequest = {
    * project-scoped, and pinned in the lock file from then on.
    */
   public_key?: string
+  /**
+   * Scope for the installation
+   */
   scope?: GithubComStacklokToolhivePkgSkillsScope
   /**
    * Version to install (empty means latest)
@@ -3669,7 +3775,15 @@ export type PkgApiV1InstallSkillRequest = {
  * Response after successfully installing a skill
  */
 export type PkgApiV1InstallSkillResponse = {
+  /**
+   * The signer identity trust-on-first-use pinned for this install, when
+   * the artifact was verified. Omitted for unsigned or non-lock-managed
+   * installs.
+   */
   provenance?: GithubComStacklokToolhivePkgSkillsProvenanceInfo
+  /**
+   * The installed skill
+   */
   skill?: GithubComStacklokToolhivePkgSkillsInstalledSkill
   /**
    * Whether the install was recorded as an explicit unsigned exception.
@@ -3702,7 +3816,7 @@ export type PkgApiV1ListServersResponse = {
 }
 
 /**
- * OIDC configuration options
+ * OIDC configuration for workload authentication
  */
 export type PkgApiV1OidcOptions = {
   /**
@@ -3735,9 +3849,6 @@ export type PkgApiV1OidcOptions = {
   scopes?: Array<string>
 }
 
-/**
- * Metadata contains pagination information
- */
 export type PkgApiV1PaginationV01Metadata = {
   /**
    * Limit is the maximum number of items per page
@@ -3777,6 +3888,9 @@ export type PkgApiV1PluginListResponse = {
  * Paginated list of plugins from the registry
  */
 export type PkgApiV1PluginsV01Response = {
+  /**
+   * Metadata contains pagination information
+   */
   metadata?: PkgApiV1PaginationV01Metadata
   /**
    * Plugins is the list of plugins on the current page
@@ -3785,7 +3899,7 @@ export type PkgApiV1PluginsV01Response = {
 }
 
 /**
- * Capabilities of the secrets provider
+ * Capabilities of a secrets provider
  */
 export type PkgApiV1ProviderCapabilitiesResponse = {
   /**
@@ -3886,6 +4000,10 @@ export type PkgApiV1RegistryErrorResponse = {
  * Basic information about a registry
  */
 export type PkgApiV1RegistryInfo = {
+  /**
+   * AuthConfig contains the non-secret OAuth configuration when auth is configured.
+   * Nil when auth_status is "none".
+   */
   auth_config?: GithubComStacklokToolhivePkgRegistryOAuthPublicConfig
   /**
    * AuthStatus is one of: "none", "configured", "authenticated".
@@ -3915,6 +4033,9 @@ export type PkgApiV1RegistryInfo = {
    * Source of the registry (URL, file path, or empty string for built-in)
    */
   source?: string
+  /**
+   * Type of registry (file, url, or default)
+   */
   type?: PkgApiV1RegistryType
   /**
    * Version of the registry schema
@@ -3940,6 +4061,9 @@ export type PkgApiV1RemoteOAuthConfig = {
    * OAuth authorization endpoint URL (alternative to issuer for non-OIDC OAuth)
    */
   authorize_url?: string
+  /**
+   * Bearer token for authentication (alternative to OAuth)
+   */
   bearer_token?: SecretsSecretParameter
   /**
    * Specific port for OAuth callback server
@@ -4000,6 +4124,9 @@ export type PkgApiV1SecretKeyResponse = {
  * Paginated list of servers from the registry
  */
 export type PkgApiV1ServersV01Response = {
+  /**
+   * Metadata contains pagination information
+   */
   metadata?: PkgApiV1PaginationV01Metadata
   /**
    * Servers is the list of servers on the current page
@@ -4050,6 +4177,9 @@ export type PkgApiV1SkillListResponse = {
  * Paginated list of skills from the registry
  */
 export type PkgApiV1SkillsV01Response = {
+  /**
+   * Metadata contains pagination information
+   */
   metadata?: PkgApiV1PaginationV01Metadata
   /**
    * Skills is the list of skills on the current page
@@ -4180,6 +4310,10 @@ export type PkgApiV1UpdateRequest = {
    * Group name this workload belongs to
    */
   group?: string
+  /**
+   * HeaderForward configures headers to inject into requests to remote MCP servers.
+   * Use this to add custom headers like X-Tenant-ID or correlation IDs.
+   */
   header_forward?: PkgApiV1HeaderForwardConfig
   headers?: Array<RegistryHeader>
   /**
@@ -4204,7 +4338,13 @@ export type PkgApiV1UpdateRequest = {
    */
   network_isolation?: boolean
   oauth_config?: PkgApiV1RemoteOAuthConfig
+  /**
+   * OIDC configuration options
+   */
   oidc?: PkgApiV1OidcOptions
+  /**
+   * Permission profile to apply
+   */
   permission_profile?: PermissionsProfile
   /**
    * Proxy mode to use
@@ -4224,6 +4364,15 @@ export type PkgApiV1UpdateRequest = {
    * Only applicable to Docker/Podman deployments.
    */
   read_only_rootfs?: boolean
+  /**
+   * RuntimeConfig is accepted on create/update when image is a protocol
+   * URI such as go://, npx://, or uvx://. GET responses may include
+   * runtime_config for existing workloads; on update it may be sent back
+   * unchanged even with a built/non-protocol image, as long as it exactly
+   * matches the persisted config and the image and URL are unchanged - it
+   * is then preserved rather than applied to a rebuild. Any other
+   * runtime_config on a non-protocol image is rejected.
+   */
   runtime_config?: TemplatesRuntimeConfig
   /**
    * Secret parameters to inject
@@ -4301,6 +4450,10 @@ export type PkgApiV1UpgradeCheckBulkResponse = {
  * Result of checking a single workload for an available upgrade
  */
 export type PkgApiV1UpgradeCheckResponse = {
+  /**
+   * Result is the upgrade-check outcome for the workload. It carries only
+   * metadata (status, image references, drift) and never secret values.
+   */
   result?: GithubComStacklokToolhivePkgWorkloadsUpgradeCheckResult
 }
 
@@ -4458,10 +4611,6 @@ export type PkgApiV1WorkloadStatusResponse = {
     | 'policy_stopped'
 }
 
-/**
- * TLS enables TLS for session storage and rate limiting. An empty
- * configuration verifies the Redis server using system roots.
- */
 export type RedisconfigTlsConfig = {
   /**
    * CACertFile is the path to a PEM-encoded CA bundle. When configured, this
@@ -4555,9 +4704,6 @@ export type RegistryHeader = {
   secret?: boolean
 }
 
-/**
- * Container server details (if it's a container server)
- */
 export type RegistryImageMetadata = {
   /**
    * Args are the default command-line arguments to pass to the MCP server container.
@@ -4587,6 +4733,9 @@ export type RegistryImageMetadata = {
    * Image is the Docker image reference for the MCP server
    */
   image?: string
+  /**
+   * Metadata contains additional information about the server such as popularity metrics
+   */
   metadata?: RegistryMetadata
   /**
    * Name is the identifier for the MCP server, used when referencing the server in commands
@@ -4599,7 +4748,13 @@ export type RegistryImageMetadata = {
    * full Markdown and is intended for rich rendering on catalog pages.
    */
   overview?: string
+  /**
+   * Permissions defines the security profile and access permissions for the server
+   */
   permissions?: PermissionsProfile
+  /**
+   * Provenance contains verification and signing metadata
+   */
   provenance?: RegistryProvenance
   /**
    * ProxyPort is the port for the HTTP proxy to listen on (host port)
@@ -4647,13 +4802,6 @@ export type RegistryImageMetadata = {
   transport?: string
 }
 
-/**
- * Kubernetes contains Kubernetes-specific metadata when the MCP server is deployed in a cluster.
- * This field is optional and only populated when:
- * - The server is served from ToolHive Registry Server
- * - The server was auto-discovered from a Kubernetes deployment
- * - The Kubernetes resource has the required registry annotations
- */
 export type RegistryKubernetesMetadata = {
   /**
    * Image is the container image used by the Kubernetes workload (applicable to MCPServer)
@@ -4681,10 +4829,14 @@ export type RegistryKubernetesMetadata = {
   uid?: string
 }
 
-/**
- * Metadata contains additional information about the server such as popularity metrics
- */
 export type RegistryMetadata = {
+  /**
+   * Kubernetes contains Kubernetes-specific metadata when the MCP server is deployed in a cluster.
+   * This field is optional and only populated when:
+   * - The server is served from ToolHive Registry Server
+   * - The server was auto-discovered from a Kubernetes deployment
+   * - The Kubernetes resource has the required registry annotations
+   */
   kubernetes?: RegistryKubernetesMetadata
   /**
    * LastUpdated is the timestamp when the server was last updated, in RFC3339 format
@@ -4696,10 +4848,6 @@ export type RegistryMetadata = {
   stars?: number
 }
 
-/**
- * OAuthConfig provides OAuth/OIDC configuration for authentication to the remote server
- * Used with the thv proxy command's --remote-auth flags
- */
 export type RegistryOAuthConfig = {
   /**
    * AuthorizeURL is the OAuth authorization endpoint URL
@@ -4788,7 +4936,14 @@ export type RegistryPlugin = {
    * Packages is the list of packages for the plugin.
    */
   packages?: Array<RegistrySkillPackage>
+  /**
+   * Provenance contains the expected certificate identity and attestation
+   * constraints for the plugin artifact.
+   */
   provenance?: RegistryProvenance
+  /**
+   * Repository is the source repository of the plugin.
+   */
   repository?: RegistrySkillRepository
   /**
    * Status is the status of the plugin.
@@ -4808,21 +4963,6 @@ export type RegistryPlugin = {
   version?: string
 }
 
-/**
- * Provenance is the expected signer identity for this skill, checked on
- * first install instead of trust-on-first-use. Absent means unconstrained
- * — most catalog entries won't have this for a while, and that must not
- * break installs; it's an opt-in tightening per entry, not a requirement.
- *
- * Each field constrains independently, and an empty string leaves that
- * dimension unconstrained. Attestation is the exception: setting it at
- * all, even to an empty struct, requires the artifact to be attested, so
- * verification fails against a signature carrying no statement. Its own
- * PredicateType and Predicate then follow the usual rule and constrain
- * only when set. Predicate must be a JSON object; anything else can never
- * match, and Validate rejects it rather than letting it through as a
- * constraint that silently fails every artifact.
- */
 export type RegistryProvenance = {
   attestation?: RegistryVerifiedAttestation
   cert_issuer?: string
@@ -4833,9 +4973,6 @@ export type RegistryProvenance = {
   sigstore_url?: string
 }
 
-/**
- * Full registry data
- */
 export type RegistryRegistry = {
   /**
    * Groups is a slice of group definitions containing related MCP servers
@@ -4864,9 +5001,6 @@ export type RegistryRegistry = {
   version?: string
 }
 
-/**
- * Remote server details (if it's a remote server)
- */
 export type RegistryRemoteServerMetadata = {
   /**
    * CustomMetadata allows for additional user-defined metadata
@@ -4888,12 +5022,19 @@ export type RegistryRemoteServerMetadata = {
    * These are used with the thv proxy command's authentication features
    */
   headers?: Array<RegistryHeader>
+  /**
+   * Metadata contains additional information about the server such as popularity metrics
+   */
   metadata?: RegistryMetadata
   /**
    * Name is the identifier for the MCP server, used when referencing the server in commands
    * If not provided, it will be auto-generated from the registry key
    */
   name?: string
+  /**
+   * OAuthConfig provides OAuth/OIDC configuration for authentication to the remote server
+   * Used with the thv proxy command's --remote-auth flags
+   */
   oauth_config?: RegistryOAuthConfig
   /**
    * Overview is a longer Markdown-formatted description for web display.
@@ -4996,7 +5137,25 @@ export type RegistrySkill = {
    * Packages is the list of packages for the skill.
    */
   packages?: Array<RegistrySkillPackage>
+  /**
+   * Provenance is the expected signer identity for this skill, checked on
+   * first install instead of trust-on-first-use. Absent means unconstrained
+   * — most catalog entries won't have this for a while, and that must not
+   * break installs; it's an opt-in tightening per entry, not a requirement.
+   *
+   * Each field constrains independently, and an empty string leaves that
+   * dimension unconstrained. Attestation is the exception: setting it at
+   * all, even to an empty struct, requires the artifact to be attested, so
+   * verification fails against a signature carrying no statement. Its own
+   * PredicateType and Predicate then follow the usual rule and constrain
+   * only when set. Predicate must be a JSON object; anything else can never
+   * match, and Validate rejects it rather than letting it through as a
+   * constraint that silently fails every artifact.
+   */
   provenance?: RegistryProvenance
+  /**
+   * Repository is the source repository of the skill.
+   */
   repository?: RegistrySkillRepository
   /**
    * Status is the status of the skill.
@@ -5071,9 +5230,6 @@ export type RegistrySkillPackage = {
   url?: string
 }
 
-/**
- * Repository is the source repository of the skill.
- */
 export type RegistrySkillRepository = {
   /**
    * Type is the type of the repository.
@@ -5090,9 +5246,6 @@ export type RegistryVerifiedAttestation = {
   predicate_type?: string
 }
 
-/**
- * RemoteAuthConfig contains OAuth configuration for remote MCP servers
- */
 export type RemoteConfig = {
   authorize_url?: string
   /**
@@ -5182,21 +5335,11 @@ export type RemoteConfig = {
   use_pkce?: boolean
 }
 
-/**
- * Bearer token for authentication (alternative to OAuth)
- */
 export type SecretsSecretParameter = {
   name?: string
   target?: string
 }
 
-/**
- * ACLUserConfig contains ACL user authentication configuration.
- * A nil value is a valid no-auth configuration: the store connects without
- * credentials. A populated block whose password resolves to empty is a
- * misconfiguration (mis-keyed or unsynced secret) and is rejected rather
- * than silently downgraded to an unauthenticated connection.
- */
 export type StorageAclUserRunConfig = {
   /**
    * PasswordEnvVar is the environment variable containing the Redis password.
@@ -5208,10 +5351,14 @@ export type StorageAclUserRunConfig = {
   username_env_var?: string
 }
 
-/**
- * RedisConfig is the Redis-specific configuration when Type is "redis".
- */
 export type StorageRedisRunConfig = {
+  /**
+   * ACLUserConfig contains ACL user authentication configuration.
+   * A nil value is a valid no-auth configuration: the store connects without
+   * credentials. A populated block whose password resolves to empty is a
+   * misconfiguration (mis-keyed or unsynced secret) and is rejected rather
+   * than silently downgraded to an unauthenticated connection.
+   */
   acl_user_config?: StorageAclUserRunConfig
   /**
    * Addr is the Redis server address (host:port). Required for standalone and cluster modes.
@@ -5244,8 +5391,18 @@ export type StorageRedisRunConfig = {
    * ReadTimeout is the timeout for read operations (e.g., "3s").
    */
   read_timeout?: string
+  /**
+   * SentinelConfig contains Sentinel-specific configuration.
+   * Mutually exclusive with Addr.
+   */
   sentinel_config?: StorageSentinelRunConfig
+  /**
+   * SentinelTLS configures TLS for Sentinel connections. Only applies when SentinelConfig is set.
+   */
   sentinel_tls?: StorageRedisTlsRunConfig
+  /**
+   * TLS configures TLS for Redis/Valkey master or cluster node connections.
+   */
   tls?: StorageRedisTlsRunConfig
   /**
    * WriteTimeout is the timeout for write operations (e.g., "3s").
@@ -5253,9 +5410,6 @@ export type StorageRedisRunConfig = {
   write_timeout?: string
 }
 
-/**
- * SentinelTLS configures TLS for Sentinel connections. Only applies when SentinelConfig is set.
- */
 export type StorageRedisTlsRunConfig = {
   /**
    * CACertFile is the path to a PEM-encoded CA certificate file.
@@ -5267,10 +5421,6 @@ export type StorageRedisTlsRunConfig = {
   insecure_skip_verify?: boolean
 }
 
-/**
- * Storage configures the storage backend for the auth server.
- * If nil, defaults to in-memory storage.
- */
 export type StorageRunConfig = {
   /**
    * MaxDCRClients caps the number of live clients created by
@@ -5288,6 +5438,9 @@ export type StorageRunConfig = {
    * operator sets it from the embedded auth server's storage.maxDCRClients.
    */
   max_dcr_clients?: number
+  /**
+   * RedisConfig is the Redis-specific configuration when Type is "redis".
+   */
   redis_config?: StorageRedisRunConfig
   /**
    * Type specifies the storage backend type. Defaults to "memory".
@@ -5295,10 +5448,6 @@ export type StorageRunConfig = {
   type?: string
 }
 
-/**
- * SentinelConfig contains Sentinel-specific configuration.
- * Mutually exclusive with Addr.
- */
 export type StorageSentinelRunConfig = {
   /**
    * DB is the Redis database number (default: 0).
@@ -5314,10 +5463,6 @@ export type StorageSentinelRunConfig = {
   sentinel_addrs?: Array<string>
 }
 
-/**
- * DEPRECATED: Middleware configuration.
- * TelemetryConfig contains the OpenTelemetry configuration
- */
 export type TelemetryConfig = {
   /**
    * CACertPath is the file path to a CA certificate bundle for the OTLP endpoint.
@@ -5444,10 +5589,6 @@ export type TelemetryConfig = {
   useLegacyAttributes?: boolean
 }
 
-/**
- * RuntimeConfig allows overriding the default runtime configuration
- * for this specific workload (base images and packages)
- */
 export type TemplatesRuntimeConfig = {
   /**
    * AdditionalPackages lists extra packages to install in the builder and
@@ -5486,9 +5627,6 @@ export type TemplatesRuntimeConfig = {
   }
 }
 
-/**
- * TokenExchangeConfig contains token exchange configuration for external authentication
- */
 export type TokenexchangeConfig = {
   /**
    * Audience is the target audience for the exchanged token
@@ -5527,27 +5665,11 @@ export type TokenexchangeConfig = {
   token_url?: string
 }
 
-/**
- * TenantClaim names this server's tenant at a shared agent platform. A WAG
- * must carry it as a JSON string exactly equal to Value (case-sensitive, no
- * trimming; arrays and non-strings never match) before any binding is
- * evaluated. Only for accepted_assertion_types of exactly [wag]. A policy
- * that lists wag sets exactly one of TenantClaim and SingleTenantIssuer.
- */
 export type TokenexchangeJwtBearerClaimMatch = {
   name?: string
   value?: string
 }
 
-/**
- * JWTBearerGrant optionally enables the plain RFC 7523 JWT-bearer grant.
- * It accepts assertions from this issuer without client authentication and
- * limits their maximum age, subjects, and RFC 8707 resources. It is
- * independent from RFC 8693 delegation policy.
- *
- * This legacy field is deprecated; configure RFC 7523 policy under
- * inbound_grants.jwt_bearer.issuer_policies.
- */
 export type TokenexchangeJwtBearerGrantPolicy = {
   /**
    * AcceptedAssertionTypes selects which assertion form(s) this issuer's
@@ -5592,6 +5714,13 @@ export type TokenexchangeJwtBearerGrantPolicy = {
    */
   single_tenant_issuer?: boolean
   subject_bindings?: Array<TokenexchangeJwtBearerSubjectBinding>
+  /**
+   * TenantClaim names this server's tenant at a shared agent platform. A WAG
+   * must carry it as a JSON string exactly equal to Value (case-sensitive, no
+   * trimming; arrays and non-strings never match) before any binding is
+   * evaluated. Only for accepted_assertion_types of exactly [wag]. A policy
+   * that lists wag sets exactly one of TenantClaim and SingleTenantIssuer.
+   */
   tenant_claim?: TokenexchangeJwtBearerClaimMatch
 }
 
@@ -5707,6 +5836,15 @@ export type TokenexchangeTrustedIssuer = {
    * If empty, it is resolved via OIDC discovery at {IssuerURL}/.well-known/openid-configuration.
    */
   jwks_url?: string
+  /**
+   * JWTBearerGrant optionally enables the plain RFC 7523 JWT-bearer grant.
+   * It accepts assertions from this issuer without client authentication and
+   * limits their maximum age, subjects, and RFC 8707 resources. It is
+   * independent from RFC 8693 delegation policy.
+   *
+   * This legacy field is deprecated; configure RFC 7523 policy under
+   * inbound_grants.jwt_bearer.issuer_policies.
+   */
   jwt_bearer_grant?: TokenexchangeJwtBearerGrantPolicy
   /**
    * Name optionally identifies this trust declaration for canonical issuer_ref references.
@@ -5728,10 +5866,6 @@ export type TypesMiddlewareConfig = {
   type?: string
 }
 
-/**
- * PerUser token bucket configuration for this tool.
- * +optional
- */
 export type TypesRateLimitBucket = {
   /**
    * MaxTokens is the maximum number of tokens (bucket capacity).
@@ -5742,6 +5876,15 @@ export type TypesRateLimitBucket = {
    * +kubebuilder:validation:Maximum=2147483647
    */
   maxTokens?: number
+  /**
+   * RefillPeriod is the duration to fully refill the bucket from zero to maxTokens.
+   * The effective refill rate is maxTokens / refillPeriod tokens per second.
+   * Format: Go duration string (e.g., "1m0s", "30s", "1h0m0s").
+   * +kubebuilder:validation:Required
+   * +kubebuilder:validation:Type=string
+   * +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
+   * +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="refillPeriod must be a positive duration"
+   */
   refillPeriod?: V1Duration
 }
 
@@ -5752,22 +5895,18 @@ export type TypesToolRateLimitConfig = {
    * +kubebuilder:validation:MinLength=1
    */
   name?: string
+  /**
+   * PerUser token bucket configuration for this tool.
+   * +optional
+   */
   perUser?: TypesRateLimitBucket
+  /**
+   * Shared token bucket for this specific tool.
+   * +optional
+   */
   shared?: TypesRateLimitBucket
 }
 
-/**
- * UpstreamFilter configures an optional group-based filter that narrows the
- * multi-upstream authorization chain per-request based on the first
- * upstream's resolved identity. When nil, every request walks the full
- * upstream chain in configured order (preserving behavior from before the
- * filter hook existed).
- *
- * The filter is applied exactly once per authorization, on the first leg's
- * callback. The mandatory first upstream (Upstreams[0]) is never filtered
- * out. See pkg/authserver/upstreamfilter for the configuration schema and
- * pkg/authserver/server/handlers for the runtime contract.
- */
 export type UpstreamfilterGroupBasedFilterConfig = {
   /**
    * Claim is the exact, top-level JWT/OIDC claim name to read group
@@ -5840,25 +5979,23 @@ export type V0ServerMeta = {
   }
 }
 
-/**
- * RefillPeriod is the duration to fully refill the bucket from zero to maxTokens.
- * The effective refill rate is maxTokens / refillPeriod tokens per second.
- * Format: Go duration string (e.g., "1m0s", "30s", "1h0m0s").
- * +kubebuilder:validation:Required
- * +kubebuilder:validation:Type=string
- * +kubebuilder:validation:Pattern=`^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$`
- * +kubebuilder:validation:XValidation:rule="duration(self) > duration('0s')",message="refillPeriod must be a positive duration"
- */
 export type V1Duration = {
   [key: string]: unknown
 }
 
-/**
- * RateLimitConfig contains the CRD rate limiting configuration.
- * When set, rate limiting middleware is added to the proxy middleware chain.
- */
 export type V1Beta1RateLimitConfig = {
+  /**
+   * PerUser is a token bucket applied independently to each authenticated user
+   * at the server level. Requires authentication to be enabled.
+   * Each unique userID creates Redis keys that expire after 2x refillPeriod.
+   * Memory formula: unique_users_per_TTL_window * (1 + num_tools_with_per_user_limits) keys.
+   * +optional
+   */
   perUser?: TypesRateLimitBucket
+  /**
+   * Shared is a token bucket shared across all users for the entire server.
+   * +optional
+   */
   shared?: TypesRateLimitBucket
   /**
    * Tools defines per-tool rate limit overrides.
@@ -5911,11 +6048,7 @@ export type PostApiV1BetaClientsData = {
   /**
    * Client to register
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1CreateClientRequest
+  body: PkgApiV1CreateClientRequest
   path?: never
   query?: never
   url: '/api/v1beta/clients'
@@ -5945,11 +6078,7 @@ export type PostApiV1BetaClientsRegisterData = {
   /**
    * Clients to register
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BulkClientRequest
+  body: PkgApiV1BulkClientRequest
   path?: never
   query?: never
   url: '/api/v1beta/clients/register'
@@ -5979,11 +6108,7 @@ export type PostApiV1BetaClientsUnregisterData = {
   /**
    * Clients to unregister
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BulkClientRequest
+  body: PkgApiV1BulkClientRequest
   path?: never
   query?: never
   url: '/api/v1beta/clients/unregister'
@@ -6129,11 +6254,7 @@ export type PostApiV1BetaGroupsData = {
   /**
    * Group creation request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1CreateGroupRequest
+  body: PkgApiV1CreateGroupRequest
   path?: never
   query?: never
   url: '/api/v1beta/groups'
@@ -6292,11 +6413,7 @@ export type PostApiV1BetaPluginsData = {
   /**
    * Install request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1InstallPluginRequest
+  body: PkgApiV1InstallPluginRequest
   path?: never
   query?: never
   url: '/api/v1beta/plugins'
@@ -6358,11 +6475,7 @@ export type PostApiV1BetaPluginsBuildData = {
   /**
    * Build request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BuildPluginRequest
+  body: PkgApiV1BuildPluginRequest
   path?: never
   query?: never
   url: '/api/v1beta/plugins/build'
@@ -6527,11 +6640,7 @@ export type PostApiV1BetaPluginsPushData = {
   /**
    * Push request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1PushPluginRequest
+  body: PkgApiV1PushPluginRequest
   headers?: {
     /**
      * Local discovery capability (required with request.key)
@@ -6579,11 +6688,7 @@ export type PostApiV1BetaPluginsSyncData = {
   /**
    * Sync request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1SyncPluginsRequest
+  body: PkgApiV1SyncPluginsRequest
   path?: never
   query?: never
   url: '/api/v1beta/plugins/sync'
@@ -6625,11 +6730,7 @@ export type PostApiV1BetaPluginsUpgradeData = {
   /**
    * Upgrade request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpgradePluginsRequest
+  body: PkgApiV1UpgradePluginsRequest
   path?: never
   query?: never
   url: '/api/v1beta/plugins/upgrade'
@@ -6675,11 +6776,7 @@ export type PostApiV1BetaPluginsValidateData = {
   /**
    * Validate request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1ValidatePluginRequest
+  body: PkgApiV1ValidatePluginRequest
   path?: never
   query?: never
   url: '/api/v1beta/plugins/validate'
@@ -6979,11 +7076,7 @@ export type PutApiV1BetaRegistryByNameData = {
   /**
    * Registry configuration
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpdateRegistryRequest
+  body: PkgApiV1UpdateRegistryRequest
   path: {
     /**
      * Registry name (must be 'default')
@@ -7144,11 +7237,7 @@ export type PostApiV1BetaSecretsData = {
   /**
    * Setup secrets provider request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1SetupSecretsRequest
+  body: PkgApiV1SetupSecretsRequest
   path?: never
   query?: never
   url: '/api/v1beta/secrets'
@@ -7248,11 +7337,7 @@ export type PostApiV1BetaSecretsDefaultKeysData = {
   /**
    * Create secret request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1CreateSecretRequest
+  body: PkgApiV1CreateSecretRequest
   path?: never
   query?: never
   url: '/api/v1beta/secrets/default/keys'
@@ -7338,11 +7423,7 @@ export type PutApiV1BetaSecretsDefaultKeysByKeyData = {
   /**
    * Update secret request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpdateSecretRequest
+  body: PkgApiV1UpdateSecretRequest
   path: {
     /**
      * Secret key
@@ -7433,11 +7514,7 @@ export type PostApiV1BetaSkillsData = {
   /**
    * Install request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1InstallSkillRequest
+  body: PkgApiV1InstallSkillRequest
   path?: never
   query?: never
   url: '/api/v1beta/skills'
@@ -7499,11 +7576,7 @@ export type PostApiV1BetaSkillsBuildData = {
   /**
    * Build request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BuildSkillRequest
+  body: PkgApiV1BuildSkillRequest
   path?: never
   query?: never
   url: '/api/v1beta/skills/build'
@@ -7668,11 +7741,7 @@ export type PostApiV1BetaSkillsPushData = {
   /**
    * Push request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1PushSkillRequest
+  body: PkgApiV1PushSkillRequest
   headers?: {
     /**
      * Local discovery capability (required with request.key)
@@ -7720,11 +7789,7 @@ export type PostApiV1BetaSkillsSyncData = {
   /**
    * Sync request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1SyncSkillsRequest
+  body: PkgApiV1SyncSkillsRequest
   path?: never
   query?: never
   url: '/api/v1beta/skills/sync'
@@ -7766,11 +7831,7 @@ export type PostApiV1BetaSkillsUpgradeData = {
   /**
    * Upgrade request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpgradeSkillsRequest
+  body: PkgApiV1UpgradeSkillsRequest
   path?: never
   query?: never
   url: '/api/v1beta/skills/upgrade'
@@ -7816,11 +7877,7 @@ export type PostApiV1BetaSkillsValidateData = {
   /**
    * Validate request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1ValidateSkillRequest
+  body: PkgApiV1ValidateSkillRequest
   path?: never
   query?: never
   url: '/api/v1beta/skills/validate'
@@ -8005,11 +8062,7 @@ export type PostApiV1BetaWorkloadsData = {
   /**
    * Create workload request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1CreateRequest
+  body: PkgApiV1CreateRequest
   path?: never
   query?: never
   url: '/api/v1beta/workloads'
@@ -8043,11 +8096,7 @@ export type PostApiV1BetaWorkloadsDeleteData = {
   /**
    * Bulk delete request (names or group)
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BulkOperationRequest
+  body: PkgApiV1BulkOperationRequest
   path?: never
   query?: never
   url: '/api/v1beta/workloads/delete'
@@ -8077,11 +8126,7 @@ export type PostApiV1BetaWorkloadsRestartData = {
   /**
    * Bulk restart request (names or group)
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BulkOperationRequest
+  body: PkgApiV1BulkOperationRequest
   path?: never
   query?: never
   url: '/api/v1beta/workloads/restart'
@@ -8111,11 +8156,7 @@ export type PostApiV1BetaWorkloadsStopData = {
   /**
    * Bulk stop request (names or group)
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1BulkOperationRequest
+  body: PkgApiV1BulkOperationRequest
   path?: never
   query?: never
   url: '/api/v1beta/workloads/stop'
@@ -8253,11 +8294,7 @@ export type PostApiV1BetaWorkloadsByNameEditData = {
   /**
    * Update workload request
    */
-  body:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpdateRequest
+  body: PkgApiV1UpdateRequest
   path: {
     /**
      * Workload name
@@ -8504,11 +8541,7 @@ export type PostApiV1BetaWorkloadsByNameUpgradeData = {
   /**
    * Upgrade options
    */
-  body?:
-    | {
-        [key: string]: unknown
-      }
-    | PkgApiV1UpgradeRequest
+  body?: PkgApiV1UpgradeRequest
   path: {
     /**
      * Workload name
