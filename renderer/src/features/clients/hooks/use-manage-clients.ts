@@ -158,7 +158,7 @@ export function useManageClients(
 
     await registerClient({
       body: {
-        name: clientType,
+        name: client.client_type,
         groups: newGroups,
       },
     })
