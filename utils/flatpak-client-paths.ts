@@ -32,6 +32,7 @@ export const CLIENT_FLATPAK_PATHS: Record<string, string[]> = {
   pi: ['~/.pi'],
   qoder: ['~/.qoder'],
   'roo-code': ['~/.config/Code'],
+  't3-code': ['~/.t3'],
   trae: ['~/.config/Trae'],
   vscode: ['~/.config/Code'],
   'vscode-insider': ['~/.config/Code - Insiders'],
