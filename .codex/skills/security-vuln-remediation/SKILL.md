@@ -53,18 +53,20 @@ Record:
 
 ### Step 3 — Attempt an Upgrade
 
-Check if a patch/minor upgrade of the **direct** dependency resolves the CVE:
+Check if a patch/minor upgrade of the **direct** dependency (or a transitive dependency already allowed by its parent's semver range) resolves the CVE:
 
 ```bash
 pnpm update <direct-dependency>
+# Or for a transitive dependency whose parent range already allows the patched version:
+pnpm update <transitive-dependency> --depth=Infinity
 ```
 
 Or, if the vulnerable package is a direct dependency itself, update its version range in `package.json`.
 
 After the change:
 
-1. Run `pnpm install` to regenerate the lockfile
-2. Re-run `grype . --config .grype.yaml` to verify the vulnerability is gone
+1. Run `pnpm install` to regenerate the lockfile (if you edited `package.json`)
+2. Re-run `grype . --config .grype.yaml` and `pnpm audit --prod --audit-level=moderate` to verify the vulnerability is gone
 
 If the upgrade resolves it, this step is complete. Move to the next vulnerability.
 

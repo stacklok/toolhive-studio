@@ -45,6 +45,21 @@ ignore:
       7.x consumer passes an `ignore` option. The fix requires glob 14.x,
       whose promise-only API is incompatible with these callback-based
       consumers, and all parents are already on their latest releases.
+  - vulnerability: GHSA-rwwr-mcmf-whxp
+    package:
+      name: plist
+      version: 3.1.1
+      type: npm
+    reason: >-
+      plist 3.1.1 is a build/packaging-only transitive dependency of
+      @electron-forge/* via @electron/packager 20.3.0, @electron/osx-sign 2.7.2,
+      and @electron/universal 3.0.6, and is never shipped in the packaged
+      application. GHSA-rwwr-mcmf-whxp affects the binary property-list parser
+      (parseBinary), which was introduced in plist 5.0.0 and does not exist in
+      3.1.1 (XML-only). Overriding to plist 5.0.1+ breaks macOS packaging
+      because plist 5.x is ESM-only with no default export, whereas all three
+      @electron/* consumers use `import plist from 'plist'` and are already on
+      their latest releases declaring `^3.x`.
 
 exclude:
   - '**/node_modules/**'
