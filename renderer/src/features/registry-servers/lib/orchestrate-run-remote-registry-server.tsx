@@ -27,6 +27,10 @@ export function convertCreateRequestToFormData(
         : createRequest.oauth_config?.scopes || '',
       token_url: createRequest.oauth_config?.token_url ?? '',
     },
+    header_forward: {
+      add_headers_from_secret: [],
+      add_plaintext_headers: [],
+    },
     auth_type: authType,
     group: 'default',
     secrets: [],
