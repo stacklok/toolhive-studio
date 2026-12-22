@@ -1,22 +1,25 @@
 /// <reference types="vitest" />
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import path from 'path'
+import path from 'node:path'
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './renderer/src'),
-      '@common': path.resolve(__dirname, './common'),
-      '@utils': path.resolve(__dirname, './utils'),
-      '@mocks': path.resolve(__dirname, './renderer/src/common/mocks'),
+      '@': path.resolve(import.meta.dirname, './renderer/src'),
+      '@common': path.resolve(import.meta.dirname, './common'),
+      '@utils': path.resolve(import.meta.dirname, './utils'),
+      '@mocks': path.resolve(
+        import.meta.dirname,
+        './renderer/src/common/mocks'
+      ),
     },
   },
   test: {
     globals: true,
     environment: 'jsdom',
-    setupFiles: path.resolve(__dirname, './vitest.setup.ts'),
+    setupFiles: path.resolve(import.meta.dirname, './vitest.setup.ts'),
     env: {
       VITE_BASE_API_URL: 'https://foo.bar.com',
     },
@@ -45,7 +48,7 @@ export default defineConfig({
         '**/test-utils.tsx',
         '**/*.stories.tsx',
         'vitest.setup.ts',
-        'vitest.config.ts',
+        'vitest.config.mts',
         'e2e-tests/**',
         'main/src/csp.ts',
         'main/src/logger.ts',
