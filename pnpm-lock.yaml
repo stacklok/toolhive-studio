@@ -555,8 +555,8 @@ importers:
         specifier: ^6.1.5
         version: 6.1.5
       tar:
-        specifier: ^8.1.8
-        version: 8.1.8
+        specifier: ^8.1.10
+        version: 8.1.12
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
@@ -6764,8 +6764,8 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@8.1.8:
-    resolution: {integrity: sha512-VXHSeNtzzt82VTI7WeGKcCtH1KiYYYcGk6aghfJpVlIlqxzM6TV9oI7cgJede3gEOkUMDHXBQZ8vnvr7ztvSLw==}
+  tar@8.1.12:
+    resolution: {integrity: sha512-4XjYPYgLAbjmPxcXv/3CNUO3aNJ17yVhYGbGLlI7ZUnT9BU8Jy24Vs1+6IhLzx3DGPdTom1SNkuvvXblX4CH2w==}
     engines: {node: '>=22'}
 
   temp@0.9.4:
@@ -13448,7 +13448,7 @@ snapshots:
       nopt: 10.0.1
       proc-log: 7.0.0
       semver: 7.8.6
-      tar: 8.1.8
+      tar: 8.1.12
       tinyglobby: 0.2.17
       undici: 8.14.1
       which: 7.0.0
@@ -14400,7 +14400,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.1.8: {}
+  tar@8.1.12: {}
 
   temp@0.9.4:
     dependencies:
