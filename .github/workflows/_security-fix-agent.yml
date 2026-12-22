@@ -92,7 +92,7 @@ jobs:
           claude_args: >-
             --model claude-opus-5-5
             --max-turns 50
-            --allowedTools "Read,Write,Bash(grype *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *)"
+            --allowedTools "Read,Write,Glob,Grep,Bash(grype *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *)"
 
       - name: 'Phase 2: Implement Fixes (Sonnet 5.5)'
         id: phase2
@@ -110,7 +110,7 @@ jobs:
             - Add pnpm overrides in pnpm-workspace.yaml where an upgrade is not feasible.
             - Add grype ignores in .grype.yaml only for dev-only packages with no fix.
             Run pnpm install after changes to regenerate the lockfile.
-            Re-run grype . --config .grype.yaml to verify each fix.
+            Re-run grype . --config .grype.yaml and pnpm audit --prod --audit-level=moderate to verify each fix.
             Update remediation-plan.md with verification results.
             Write a concise pr-body.md for the pull request description (see skill for format).
             Write a conventional-commit-style PR title to remediation-title.txt (see skill for format).
@@ -118,7 +118,7 @@ jobs:
           claude_args: >-
             --model claude-sonnet-5-5
             --max-turns 80
-            --allowedTools "Read,Write,Edit,Bash(grype *),Bash(pnpm install *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *),Bash(pnpm run test:nonInteractive *),Bash(pnpm run lint),Bash(pnpm run type-check)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(grype *),Bash(pnpm install),Bash(pnpm install *),Bash(pnpm update *),Bash(pnpm up *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *),Bash(pnpm run test:nonInteractive *),Bash(pnpm run lint),Bash(pnpm run type-check)"
 
       - name: Check for changes
         if: steps.existing.outputs.skip != 'true' && steps.phase2.outcome == 'success'
@@ -126,6 +126,15 @@ jobs:
         run: |
           if git diff --quiet -- package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml; then
             echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "::warning::Security fix agent made no changes to package.json, pnpm-workspace.yaml, pnpm-lock.yaml, or .grype.yaml"
+            git status --short
+            if [ -f remediation-plan.md ]; then
+              echo "::group::remediation-plan.md"
+              cat remediation-plan.md
+              echo "::endgroup::"
+            else
+              echo "::warning::remediation-plan.md was not created by Phase 1"
+            fi
           else
             echo "has_changes=true" >> $GITHUB_OUTPUT
           fi
