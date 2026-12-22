@@ -221,13 +221,4 @@ export default class MakerFlatpakBuilder extends MakerBase<
       ],
     }
   }
-
-  public async ensureFile(filePath: string): Promise<void> {
-    await fs.mkdir(path.dirname(filePath), { recursive: true })
-    try {
-      await fs.unlink(filePath)
-    } catch {
-      /* ignore if file didn't exist */
-    }
-  }
 }

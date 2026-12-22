@@ -25,7 +25,7 @@ export default defineConfig([
   },
   {
     extends: [eslint.configs.recommended, ...tseslint.configs.recommended],
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,tsx,mts}'],
     ignores: ['e2e-tests/**/*'],
     languageOptions: {
       ecmaVersion: 2020,

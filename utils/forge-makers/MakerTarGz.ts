@@ -80,17 +80,4 @@ export default class MakerTarGz extends MakerBase<Record<string, never>> {
     // Forge expects an array of paths it can publish
     return [outPath]
   }
-
-  /**
-   * Same helper the built-in makers use.
-   * Creates parent folders and deletes an existing file so tar can recreate it.
-   */
-  public async ensureFile(filePath: string): Promise<void> {
-    await fs.mkdir(path.dirname(filePath), { recursive: true })
-    try {
-      await fs.unlink(filePath)
-    } catch {
-      /* ignore if file didn’t exist */
-    }
-  }
 }

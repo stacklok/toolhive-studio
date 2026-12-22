@@ -88,3 +88,26 @@ describe('forge.config — packageAfterCopy native modules', () => {
     )
   })
 })
+
+describe('forge.config — DMG maker per-arch naming', () => {
+  it('resolves architecture-suffixed DMG filenames while keeping the app volume title', async () => {
+    const dmgMaker = config.makers?.find(
+      (m) => (m as { name?: string }).name === 'dmg'
+    ) as
+      | {
+          prepareConfig: (arch: string) => Promise<void>
+          config: { name?: string; title?: string }
+        }
+      | undefined
+
+    expect(dmgMaker, 'DMG maker should be registered').toBeDefined()
+
+    await dmgMaker!.prepareConfig('arm64')
+    expect(dmgMaker!.config.name).toBe('ToolHive-arm64')
+    expect(dmgMaker!.config.title).toBe('ToolHive')
+
+    await dmgMaker!.prepareConfig('x64')
+    expect(dmgMaker!.config.name).toBe('ToolHive-x64')
+    expect(dmgMaker!.config.title).toBe('ToolHive')
+  })
+})
