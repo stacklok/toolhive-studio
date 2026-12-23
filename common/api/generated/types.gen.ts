@@ -1577,7 +1577,6 @@ export type GithubComStacklokToolhivePkgAuthzConfig = {
 }
 
 export type GithubComStacklokToolhivePkgClientClientApp =
-  | 'roo-code'
   | 'cline'
   | 'cursor'
   | 'vscode-insider'
@@ -2095,6 +2094,13 @@ export type GithubComStacklokToolhivePkgRunnerRunConfig = {
    * ContainerName is the name of the container
    */
   container_name?: string
+  /**
+   * ContainerRuntime records the container runtime family that owns this
+   * workload (for example, "docker", "apple", or "kubernetes") so subsequent
+   * lifecycle commands do not misclassify or remove state under a different
+   * runtime when auto-detection order changes.
+   */
+  container_runtime?: string
   /**
    * Debug indicates whether debug mode is enabled
    */
@@ -5351,6 +5357,14 @@ export type StorageAclUserRunConfig = {
   username_env_var?: string
 }
 
+export type StorageAzureEntraRunConfig = {
+  /**
+   * Username overrides the Redis username. When empty it defaults to the
+   * object ID (oid claim) of the identity the token was issued to.
+   */
+  username?: string
+}
+
 export type StorageRedisRunConfig = {
   /**
    * ACLUserConfig contains ACL user authentication configuration.
@@ -5366,15 +5380,24 @@ export type StorageRedisRunConfig = {
    */
   addr?: string
   /**
-   * AuthType selects the Redis authentication mode. "aclUser" is the only
-   * authenticated mode. Leave it empty, with a nil ACLUserConfig, for a
+   * AuthType selects the Redis authentication mode: "aclUser" (static
+   * credentials) or "azureEntra" (Azure Managed Redis with an Entra
+   * identity). Leave it empty, with a nil ACLUserConfig, for a
    * no-auth connection to a Redis/Valkey instance that has no authentication
    * configured. Setting AuthType to "aclUser" declares authenticated intent:
    * the conversion rejects that pairing with a nil ACLUserConfig rather than
-   * downgrading to no-auth. Otherwise presence of ACLUserConfig is what
-   * enables authentication.
+   * downgrading to no-auth. Setting it to "azureEntra" authenticates with an
+   * Entra token and needs no ACLUserConfig. Any other value is rejected.
+   * With an empty AuthType, presence of ACLUserConfig is what enables
+   * authentication.
    */
   auth_type?: string
+  /**
+   * AzureEntraConfig optionally tunes Azure Entra ID authentication. It is
+   * only valid when AuthType is "azureEntra"; a nil value uses the defaults.
+   * Azure Entra ID authentication requires TLS and excludes ACLUserConfig.
+   */
+  azure_entra_config?: StorageAzureEntraRunConfig
   /**
    * ClusterMode enables the Redis Cluster protocol. Requires Addr to be set.
    */
@@ -5988,7 +6011,8 @@ export type V1Beta1RateLimitConfig = {
    * PerUser is a token bucket applied independently to each authenticated user
    * at the server level. Requires authentication to be enabled.
    * Each unique userID creates Redis keys that expire after 2x refillPeriod.
-   * Memory formula: unique_users_per_TTL_window * (1 + num_tools_with_per_user_limits) keys.
+   * Memory formula: unique_users_per_TTL_window * (1 + num_tools_with_per_user_limits) keys,
+   * plus one more key per user when the server's MCP Events requests are limited.
    * +optional
    */
   perUser?: TypesRateLimitBucket
@@ -6310,6 +6334,10 @@ export type DeleteApiV1BetaGroupsByNameErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
   /**
    * Internal Server Error
    */
@@ -8107,6 +8135,10 @@ export type PostApiV1BetaWorkloadsDeleteErrors = {
    * Bad Request
    */
   400: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsDeleteError =
@@ -8137,6 +8169,10 @@ export type PostApiV1BetaWorkloadsRestartErrors = {
    * Bad Request
    */
   400: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsRestartError =
@@ -8167,6 +8203,10 @@ export type PostApiV1BetaWorkloadsStopErrors = {
    * Bad Request
    */
   400: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsStopError =
@@ -8243,6 +8283,10 @@ export type DeleteApiV1BetaWorkloadsByNameErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type DeleteApiV1BetaWorkloadsByNameError =
@@ -8314,6 +8358,10 @@ export type PostApiV1BetaWorkloadsByNameEditErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsByNameEditError =
@@ -8382,6 +8430,10 @@ export type GetApiV1BetaWorkloadsByNameLogsErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type GetApiV1BetaWorkloadsByNameLogsError =
@@ -8454,6 +8506,10 @@ export type PostApiV1BetaWorkloadsByNameRestartErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsByNameRestartError =
@@ -8522,6 +8578,10 @@ export type PostApiV1BetaWorkloadsByNameStopErrors = {
    * Not Found
    */
   404: string
+  /**
+   * Conflict - workload ownership or runtime mismatch
+   */
+  409: string
 }
 
 export type PostApiV1BetaWorkloadsByNameStopError =

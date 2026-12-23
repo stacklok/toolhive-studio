@@ -646,6 +646,7 @@ export type {
   RemoteConfig,
   SecretsSecretParameter,
   StorageAclUserRunConfig,
+  StorageAzureEntraRunConfig,
   StorageRedisRunConfig,
   StorageRedisTlsRunConfig,
   StorageRunConfig,
