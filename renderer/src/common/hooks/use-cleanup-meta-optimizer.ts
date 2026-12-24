@@ -12,6 +12,7 @@ import {
   postApiV1BetaClientsRegisterMutation,
 } from '@common/api/generated/@tanstack/react-query.gen'
 import { deleteApiV1BetaClientsByNameGroupsByGroup } from '@common/api/generated/index'
+import type { GithubComStacklokToolhivePkgClientClientApp } from '@common/api/generated/types.gen'
 import { useCallback } from 'react'
 import { useToastMutation } from './use-toast-mutation'
 import log from 'electron-log/renderer'
@@ -137,7 +138,8 @@ export function useCleanupMetaOptimizer() {
         try {
           await registerClients({
             body: {
-              names: registeredClients,
+              names:
+                registeredClients as GithubComStacklokToolhivePkgClientClientApp[],
               groups: [allowedGroup],
             },
           })

@@ -1,3 +1,4 @@
+# Referenced by `workflow_run` in `.github/workflows/pr-size-labeler.yml`
 name: On PR
 on:
   pull_request:
@@ -11,19 +12,15 @@ jobs:
   static-checks:
     name: Static Checks
     uses: ./.github/workflows/_static-checks.yml
-    secrets: inherit
 
   build-matrix:
     name: Build Matrix
     uses: ./.github/workflows/_build-matrix.yml
-    secrets: inherit
 
   unit-tests:
     name: Unit Tests
     uses: ./.github/workflows/_unit-tests.yml
-    secrets: inherit
 
   e2e-tests:
     name: End-to-end tests
     uses: ./.github/workflows/_e2e.yml
-    secrets: inherit

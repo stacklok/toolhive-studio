@@ -162,6 +162,7 @@ export function CardMcpServer({
   statusContext,
   url,
   remote,
+  packageName,
   transport,
   group,
 }: {
@@ -169,6 +170,7 @@ export function CardMcpServer({
   status: CoreWorkload['status']
   statusContext?: CoreWorkload['status_context']
   remote?: CoreWorkload['remote']
+  packageName?: CoreWorkload['package']
   url: string
   transport: CoreWorkload['transport_type']
   group?: CoreWorkload['group']
@@ -235,7 +237,10 @@ export function CardMcpServer({
   }, [status])
 
   const { isFromRegistry, drift, matchedRegistryItem } =
-    useIsServerFromRegistry(name)
+    useIsServerFromRegistry(
+      name,
+      packageName || remote ? { image: packageName, remote } : undefined
+    )
   const hasUpdate = isFromRegistry && drift
 
   return (

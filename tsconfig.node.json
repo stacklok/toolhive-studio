@@ -25,7 +25,10 @@
     }
   },
   "include": [
-    "vite.config.ts",
+    "main/vite.main.config.mts",
+    "preload/vite.preload.config.mts",
+    "renderer/vite.renderer.config.mts",
+    "vitest.config.mts",
     "forge.config.ts",
     "main/src",
     "preload/src",

@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
-import { TooltipProvider } from '@radix-ui/react-tooltip'
+import { TooltipProvider } from './common/components/ui/tooltip'
 import { ThemeProvider } from './common/components/theme/theme-provider'
 import { PromptProvider } from './common/contexts/prompt/provider'
 import { PermissionsProvider } from './common/contexts/permissions/permissions-provider'

@@ -7,6 +7,12 @@ import type {
   ChatRequest,
 } from '../../../main/src/chat/types'
 import type {
+  ListThreadsOptions,
+  ThreadPage,
+  ThreadSearchResult,
+  ThreadSummary,
+} from '../../../main/src/chat/threads/types'
+import type {
   AgentConfig,
   CreateAgentInput,
   UpdateAgentInput,
@@ -111,7 +117,14 @@ export const chatApi = {
       ipcRenderer.invoke('chat:create-thread', title, initialMessages),
     getThread: (threadId: string) =>
       ipcRenderer.invoke('chat:get-thread', threadId),
-    getAllThreads: () => ipcRenderer.invoke('chat:get-all-threads'),
+    listThreads: (options?: ListThreadsOptions) =>
+      ipcRenderer.invoke('chat:list-threads', options),
+    getThreadSummary: (threadId: string) =>
+      ipcRenderer.invoke('chat:get-thread-summary', threadId),
+    searchThreads: (query: string) =>
+      ipcRenderer.invoke('chat:search-threads', query),
+    setThreadArchived: (threadId: string, archived: boolean) =>
+      ipcRenderer.invoke('chat:set-thread-archived', threadId, archived),
     updateThread: (threadId: string, updates: unknown) =>
       ipcRenderer.invoke('chat:update-thread', threadId, updates),
     deleteThread: (threadId: string) =>
@@ -396,23 +409,19 @@ export interface ChatAPI {
       title?: string
       titleEditedByUser?: boolean
       starred?: boolean
+      archivedAt?: number | null
       messages: ChatUIMessage[]
       lastEditTimestamp: number
       createdAt: number
       agentId?: string | null
     } | null>
-    getAllThreads: () => Promise<
-      Array<{
-        id: string
-        title?: string
-        titleEditedByUser?: boolean
-        starred?: boolean
-        messages: ChatUIMessage[]
-        lastEditTimestamp: number
-        createdAt: number
-        agentId?: string | null
-      }>
-    >
+    listThreads: (options?: ListThreadsOptions) => Promise<ThreadPage>
+    getThreadSummary: (threadId: string) => Promise<ThreadSummary | null>
+    searchThreads: (query: string) => Promise<ThreadSearchResult[]>
+    setThreadArchived: (
+      threadId: string,
+      archived: boolean
+    ) => Promise<{ success: boolean; error?: string }>
     updateThread: (
       threadId: string,
       updates: unknown

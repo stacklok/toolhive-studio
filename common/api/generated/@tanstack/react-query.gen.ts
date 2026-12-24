@@ -831,7 +831,8 @@ export const getApiV1BetaPluginsBuildsOptions = (
 /**
  * Delete a locally-built plugin artifact
  *
- * Remove a locally-built OCI plugin artifact and its blobs from the local store
+ * Remove a locally-built OCI plugin artifact and its blobs from the local store.
+ * The path parameter may contain slashes (e.g. org/plugin:v1), matched via wildcard route /builds*.
  */
 export const deleteApiV1BetaPluginsBuildsByTagMutation = (
   options?: Partial<Options<DeleteApiV1BetaPluginsBuildsByTagData>>
@@ -1655,7 +1656,8 @@ export const getApiV1BetaSkillsBuildsOptions = (
 /**
  * Delete a locally-built skill artifact
  *
- * Remove a locally-built OCI skill artifact and its blobs from the local store
+ * Remove a locally-built OCI skill artifact and its blobs from the local store.
+ * The path parameter may contain slashes (e.g. org/skill:v1), matched via wildcard route /builds*.
  */
 export const deleteApiV1BetaSkillsBuildsByTagMutation = (
   options?: Partial<Options<DeleteApiV1BetaSkillsBuildsByTagData>>

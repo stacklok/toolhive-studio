@@ -3,6 +3,7 @@ import { renderHook, waitFor, act } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { useChatSettings } from '../use-chat-settings'
+import { useAvailableModels } from '../use-available-models'
 import type { ChatProvider } from '../../types'
 
 // Mock electron API chat methods
@@ -695,6 +696,29 @@ describe('useChatSettings', () => {
       await waitFor(() => {
         expect(result.current.isLoading).toBe(false)
       })
+    })
+  })
+
+  describe('shared provider discovery cache', () => {
+    it('shares a single getProviders() IPC call between useChatSettings and useAvailableModels on cold mount', async () => {
+      const { Wrapper } = createTestUtils()
+
+      const { result } = renderHook(
+        () => ({
+          settings: useChatSettings(),
+          models: useAvailableModels(),
+        }),
+        { wrapper: Wrapper }
+      )
+
+      await waitFor(() => {
+        expect(result.current.settings.isLoading).toBe(false)
+        expect(result.current.models.isLoading).toBe(false)
+      })
+
+      expect(mockChatAPI.getProviders).toHaveBeenCalledTimes(1)
+      expect(result.current.settings.allProvidersWithSettings).toHaveLength(2)
+      expect(result.current.models.availableProviders).toHaveLength(2)
     })
   })
 })

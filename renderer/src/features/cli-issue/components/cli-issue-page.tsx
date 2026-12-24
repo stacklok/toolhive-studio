@@ -1,13 +1,16 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useState, useEffect } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Card, CardContent } from '@/common/components/ui/card'
 import { trackEvent } from '@/common/lib/analytics'
+import { CLI_VALIDATION_RESULT_KEY } from '@/routes/root/guards/validate-cli-alignment'
 import { ExternalCliContent } from './external-cli-content'
 import { SymlinkIssueContent } from './symlink-issue-content'
 import type { ValidationResult } from '@common/types/cli'
 
 export function CliIssuePage() {
+  const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [isLoading, setIsLoading] = useState(false)
   const [validationResult, setValidationResult] =
@@ -20,6 +23,7 @@ export function CliIssuePage() {
       .getValidationResult()
       .then((result) => {
         if (result?.status === 'valid') {
+          queryClient.setQueryData(CLI_VALIDATION_RESULT_KEY, result)
           navigate({ to: '/' })
         } else {
           trackEvent('CLI Issue: page loaded', {
@@ -38,7 +42,7 @@ export function CliIssuePage() {
         })
         setError(errorMessage)
       })
-  }, [navigate])
+  }, [navigate, queryClient])
 
   const handleCheckAgain = async () => {
     trackEvent('CLI Issue: check again clicked', {
@@ -53,8 +57,13 @@ export function CliIssuePage() {
         'cli.success': result.status === 'valid',
       })
       if (result.status === 'valid') {
+        queryClient.setQueryData(CLI_VALIDATION_RESULT_KEY, result)
         navigate({ to: '/' })
       } else {
+        queryClient.removeQueries({
+          queryKey: CLI_VALIDATION_RESULT_KEY,
+          exact: true,
+        })
         setValidationResult(result)
       }
     } catch (err) {
@@ -94,8 +103,13 @@ export function CliIssuePage() {
         'cli.new_status': newValidation?.status,
       })
       if (newValidation?.status === 'valid') {
+        queryClient.setQueryData(CLI_VALIDATION_RESULT_KEY, newValidation)
         navigate({ to: '/' })
       } else {
+        queryClient.removeQueries({
+          queryKey: CLI_VALIDATION_RESULT_KEY,
+          exact: true,
+        })
         setValidationResult(newValidation)
       }
     } catch (err) {

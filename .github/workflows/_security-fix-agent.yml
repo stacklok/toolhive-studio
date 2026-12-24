@@ -7,31 +7,35 @@ concurrency:
   group: security-fix-agent
   cancel-in-progress: true
 
+# The work is split in two jobs on separate runners:
+# - `remediate` runs the agents, `pnpm install` and tests. Code from
+#   dependencies runs there, so it gets no write credentials at all.
+# - `publish` runs on a fresh runner, takes only the allowed files from the
+#   artifact, and is the only job that mints the GitHub App token.
+# Both jobs check out `github.sha`, so the PR branch is based on the same
+# commit the agent worked on. Outputs of `remediate` are untrusted and are
+# never interpolated into shell scripts in `publish`.
 jobs:
   remediate:
     name: Auto-Remediate Vulnerabilities
+    # Only from the default branch: github.sha is the base of the PR, so a
+    # dispatch from another branch would publish that branch's commits too.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-      id-token: write
+      contents: read
+      pull-requests: read
+    outputs:
+      has_changes: ${{ steps.changes.outputs.has_changes }}
     env:
       ANTHROPIC_BASE_URL: ${{ vars.ANTHROPIC_BASE_URL }}
     steps:
-      - name: Generate GitHub App token
-        id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
-        with:
-          app-id: ${{ secrets.TOOLHIVE_STUDIO_CI_APP_ID }}
-          private-key: ${{ secrets.TOOLHIVE_STUDIO_CI_APP_KEY }}
-
       - name: Checkout Repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.repository.default_branch }}
-          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - name: Compute dependency fingerprint
         id: fingerprint
@@ -42,7 +46,7 @@ jobs:
       - name: Check for existing remediation PR
         id: existing
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           BRANCH="security/auto-remediate-vulns"
           BASE="${{ github.event.repository.default_branch }}"
@@ -65,13 +69,19 @@ jobs:
           curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
           grype version
 
-      - name: 'Phase 1: Analyze and Plan (Opus 5)'
+      - name: 'Phase 1: Analyze and Plan (Opus 5.6)'
         id: phase1
         if: steps.existing.outputs.skip != 'true'
         continue-on-error: true
-        uses: anthropics/claude-code-action@4d75e5f390ee76b2e09c1980ecc99ff3a2e088c8 # v1.0.275
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_api_key: ${{ secrets.STACKLOK_GATEWAY_KEY_SECURITY_FIX }}
+          # Read-only token: without it the action exchanges OIDC for a
+          # Claude GitHub App token with write access.
+          github_token: ${{ github.token }}
+          # on-main.yml dispatches this run with GITHUB_TOKEN, so the actor
+          # is github-actions[bot], which the action rejects by default.
+          allowed_bots: 'github-actions[bot]'
           prompt: |
             Read .claude/skills/security-vuln-remediation/SKILL.md and follow it.
             Run grype and pnpm audit to identify all current vulnerabilities.
@@ -79,18 +89,24 @@ jobs:
             Analyze the impact of each vulnerability (CVSS, attack vector, production vs dev).
             Write a detailed remediation-plan.md with your full analysis and proposed fixes.
             Do NOT modify any project files — only create remediation-plan.md.
+          # Raise --max-turns beyond the intended round budget to work around
+          # anthropics/claude-code-action#1795, where the action compares
+          # num_turns (counts every tool_result, inflating with parallel calls)
+          # against --max-turns (API rounds). Job timeout-minutes bounds runaway runs.
           claude_args: >-
-            --model claude-opus-5
-            --max-turns 50
-            --allowedTools "Read,Write,Bash(grype *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *)"
+            --model claude-opus-5-6
+            --max-turns 150
+            --allowedTools "Read,Write,Glob,Grep,Bash(grype *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *)"
 
-      - name: 'Phase 2: Implement Fixes (Sonnet 5)'
+      - name: 'Phase 2: Implement Fixes (Sonnet 5.6)'
         id: phase2
         if: steps.existing.outputs.skip != 'true' && steps.phase1.outcome == 'success'
         continue-on-error: true
-        uses: anthropics/claude-code-action@4d75e5f390ee76b2e09c1980ecc99ff3a2e088c8 # v1.0.275
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           anthropic_api_key: ${{ secrets.STACKLOK_GATEWAY_KEY_SECURITY_FIX }}
+          github_token: ${{ github.token }}
+          allowed_bots: 'github-actions[bot]'
           prompt: |
             Read .claude/skills/security-vuln-remediation/SKILL.md and remediation-plan.md.
             Implement every fix described in the remediation plan:
@@ -98,15 +114,16 @@ jobs:
             - Add pnpm overrides in pnpm-workspace.yaml where an upgrade is not feasible.
             - Add grype ignores in .grype.yaml only for dev-only packages with no fix.
             Run pnpm install after changes to regenerate the lockfile.
-            Re-run grype . --config .grype.yaml to verify each fix.
+            Re-run grype . --config .grype.yaml and pnpm audit --prod --audit-level=moderate to verify each fix.
             Update remediation-plan.md with verification results.
             Write a concise pr-body.md for the pull request description (see skill for format).
             Write a conventional-commit-style PR title to remediation-title.txt (see skill for format).
             Do NOT run git, gh, or modify .env files.
+          # Same workaround for anthropics/claude-code-action#1795 as Phase 1.
           claude_args: >-
-            --model claude-sonnet-5
-            --max-turns 80
-            --allowedTools "Read,Write,Edit,Bash(grype *),Bash(pnpm install *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *),Bash(pnpm run test:nonInteractive *),Bash(pnpm run lint),Bash(pnpm run type-check)"
+            --model claude-sonnet-5-6
+            --max-turns 240
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(grype *),Bash(pnpm install),Bash(pnpm install *),Bash(pnpm update *),Bash(pnpm up *),Bash(pnpm audit *),Bash(pnpm why *),Bash(pnpm view *),Bash(cat *),Bash(ls *),Bash(pnpm run test:nonInteractive *),Bash(pnpm run lint),Bash(pnpm run type-check)"
 
       - name: Check for changes
         if: steps.existing.outputs.skip != 'true' && steps.phase2.outcome == 'success'
@@ -114,48 +131,173 @@ jobs:
         run: |
           if git diff --quiet -- package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml; then
             echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "::warning::Security fix agent made no changes to package.json, pnpm-workspace.yaml, pnpm-lock.yaml, or .grype.yaml"
+            git status --short
+            if [ -f remediation-plan.md ]; then
+              echo "::group::remediation-plan.md"
+              cat remediation-plan.md
+              echo "::endgroup::"
+            else
+              echo "::warning::remediation-plan.md was not created by Phase 1"
+            fi
           else
             echo "has_changes=true" >> $GITHUB_OUTPUT
           fi
 
-      - name: Create branch and commit
-        if: steps.existing.outputs.skip != 'true' && steps.changes.outputs.has_changes == 'true'
-        id: push
+      - name: Collect remediation files
+        if: steps.changes.outputs.has_changes == 'true'
+        env:
+          OUT_DIR: ${{ runner.temp }}/security-remediation
         run: |
-          BRANCH="security/auto-remediate-vulns"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
-          TITLE=$(cat remediation-title.txt 2>/dev/null || echo "fix(security): auto-remediate vulnerabilities")
-          git add package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml
-          git diff --cached --quiet && exit 0
-          git commit -m "$TITLE"
-          git push --force -u origin "$BRANCH"
-          echo "branch=$BRANCH" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          mkdir -p "$OUT_DIR"
+          for FILE in package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml; do
+            if [ -L "$FILE" ] || [ ! -f "$FILE" ]; then
+              echo "::error::$FILE is missing or not a regular file"
+              exit 1
+            fi
+          done
+          cp package.json pnpm-workspace.yaml pnpm-lock.yaml "$OUT_DIR/"
+          # Renamed so upload-artifact does not skip it as a hidden file.
+          cp .grype.yaml "$OUT_DIR/grype.yaml"
+          for FILE in remediation-title.txt pr-body.md remediation-plan.md; do
+            if [ -f "$FILE" ] && [ ! -L "$FILE" ]; then
+              cp "$FILE" "$OUT_DIR/"
+            fi
+          done
 
-      - name: Create or update Pull Request
-        if: steps.existing.outputs.skip != 'true' && steps.changes.outputs.has_changes == 'true'
+      - name: Upload remediation files
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: security-remediation
+          path: ${{ runner.temp }}/security-remediation/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish Remediation PR
+    needs: remediate
+    if: needs.remediate.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      BRANCH: security/auto-remediate-vulns
+      BASE: ${{ github.event.repository.default_branch }}
+      # Disable git hooks for every git command in this job.
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.hooksPath
+      GIT_CONFIG_VALUE_0: /dev/null
+    steps:
+      # Same commit as `remediate`: copying whole files onto a newer default
+      # branch would silently revert changes merged in between.
+      - name: Checkout Repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download remediation files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: security-remediation
+          path: ${{ runner.temp }}/security-remediation
+
+      # Only these four files are taken from the remediate job. Nothing from
+      # the repository or the artifact is executed in this job.
+      - name: Apply remediation files
+        id: apply
+        run: |
+          set -euo pipefail
+          # Fingerprint of the base files, computed here instead of trusting
+          # an output of the remediate job.
+          FINGERPRINT=$(sha256sum package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml 2>/dev/null | sha256sum | cut -d' ' -f1)
+
+          for PAIR in package.json:package.json pnpm-workspace.yaml:pnpm-workspace.yaml \
+            pnpm-lock.yaml:pnpm-lock.yaml grype.yaml:.grype.yaml; do
+            SRC="$RUNNER_TEMP/security-remediation/${PAIR%%:*}"
+            DEST="${PAIR#*:}"
+            if [ -L "$SRC" ] || [ ! -f "$SRC" ]; then
+              echo "::error::${PAIR%%:*} is missing or not a regular file in the artifact"
+              exit 1
+            fi
+            cp "$SRC" "$DEST"
+          done
+
+          if git diff --quiet -- package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml; then
+            echo "::notice::No changes to publish"
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            exit 0
+          fi
+          echo "has_changes=true" >> $GITHUB_OUTPUT
+
+          DEFAULT_TITLE="fix(security): auto-remediate vulnerabilities"
+          TITLE=""
+          if [ -f "$RUNNER_TEMP/security-remediation/remediation-title.txt" ]; then
+            TITLE=$(head -n 1 "$RUNNER_TEMP/security-remediation/remediation-title.txt" | tr -d '\r' | cut -c1-200)
+          fi
+          printf '%s' "${TITLE:-$DEFAULT_TITLE}" > "$RUNNER_TEMP/pr-title.txt"
+
+          if [ -f "$RUNNER_TEMP/security-remediation/pr-body.md" ]; then
+            BODY_FILE="$RUNNER_TEMP/security-remediation/pr-body.md"
+          elif [ -f "$RUNNER_TEMP/security-remediation/remediation-plan.md" ]; then
+            BODY_FILE="$RUNNER_TEMP/security-remediation/remediation-plan.md"
+          else
+            BODY_FILE=""
+          fi
+          {
+            if [ -n "$BODY_FILE" ]; then
+              head -c 60000 "$BODY_FILE"
+            else
+              echo "Automated security vulnerability remediation."
+            fi
+            printf '\n\n<!-- fingerprint:%s -->\n' "$FINGERPRINT"
+          } > "$RUNNER_TEMP/pr-body.md"
+
+      - name: Generate GitHub App token
+        if: steps.apply.outputs.has_changes == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3
+        with:
+          app-id: ${{ secrets.TOOLHIVE_STUDIO_CI_APP_ID }}
+          private-key: ${{ secrets.TOOLHIVE_STUDIO_CI_APP_KEY }}
+
+      - name: Create branch and push
+        if: steps.apply.outputs.has_changes == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          BRANCH="${{ steps.push.outputs.branch }}"
-          BASE="${{ github.event.repository.default_branch }}"
-          TITLE=$(cat remediation-title.txt 2>/dev/null || echo "fix(security): auto-remediate vulnerabilities")
-          BODY=$(cat pr-body.md 2>/dev/null || cat remediation-plan.md 2>/dev/null || echo "Automated security vulnerability remediation.")
-          FOOTER="<!-- fingerprint:${{ steps.fingerprint.outputs.hash }} -->"
-          BODY="${BODY}
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add package.json pnpm-workspace.yaml pnpm-lock.yaml .grype.yaml
+          git commit -F "$RUNNER_TEMP/pr-title.txt"
+          # --config-env keeps the credential out of git's process arguments.
+          GIT_AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$GIT_AUTH_HEADER"
+          export GIT_AUTH_HEADER
+          git --config-env=http.https://github.com/.extraheader=GIT_AUTH_HEADER \
+            push --force -u origin "$BRANCH"
 
-          ${FOOTER}"
-
+      - name: Create or update Pull Request
+        if: steps.apply.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          TITLE=$(cat "$RUNNER_TEMP/pr-title.txt")
           EXISTING_PR=$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')
 
           if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --title "$TITLE" --body "$BODY"
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body-file "$RUNNER_TEMP/pr-body.md"
           else
             gh label create security --description "Security vulnerability remediation" --color D93F0B 2>/dev/null || true
             gh pr create \
               --title "$TITLE" \
-              --body "$BODY" \
+              --body-file "$RUNNER_TEMP/pr-body.md" \
               --base "$BASE" \
               --head "$BRANCH" \
               --label "security"

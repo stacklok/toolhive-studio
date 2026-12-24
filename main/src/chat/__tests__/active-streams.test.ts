@@ -4,6 +4,7 @@ import type { WebContents } from 'electron'
 import { installChatTestRuntimeHooks } from '../runtime/test-runtime'
 
 const mockWriteThread = vi.hoisted(() => vi.fn())
+const mockWriteThreadMessages = vi.hoisted(() => vi.fn(() => true))
 const mockReadThread = vi.hoisted(() =>
   vi.fn((id: string) => ({
     id,
@@ -15,17 +16,24 @@ const mockReadThread = vi.hoisted(() =>
 
 vi.mock('../../db/writers/threads-writer', () => ({
   writeThread: mockWriteThread,
+  writeThreadMessages: mockWriteThreadMessages,
+  writeThreadMetadata: vi.fn(() => true),
+  appendMessageToThread: vi.fn(() => true),
   deleteThreadFromDb: vi.fn(),
   clearAllThreadsFromDb: vi.fn(),
   writeActiveThread: vi.fn(),
   writeThreadSelectedModel: vi.fn(),
   writeThreadEnabledMcpTools: vi.fn(),
   writeThreadEnabledSkills: vi.fn(),
+  writeThreadArchived: vi.fn(() => true),
 }))
 
 vi.mock('../../db/readers/threads-reader', () => ({
+  threadExists: vi.fn(() => true),
   readThread: mockReadThread,
-  readAllThreads: vi.fn(() => []),
+  readThreadSummaries: vi.fn(() => ({ threads: [], nextCursor: null })),
+  readThreadSummary: vi.fn(() => null),
+  searchThreads: vi.fn(() => []),
   readActiveThreadId: vi.fn(),
   readThreadCount: vi.fn(() => 0),
   readThreadSelectedModel: vi.fn(() => null),
@@ -62,7 +70,7 @@ import {
   _resetActiveStreamsForTests,
   cancelStream,
   getActiveStreamId,
-  runManagedStream,
+  runManagedStream as runManagedStreamImpl,
   setToolUiMetadata,
   subscribeToStream,
   unsubscribeFromStream,
@@ -88,6 +96,20 @@ function makeSender(): FakeSender {
 
 function asWebContents(sender: FakeSender): WebContents {
   return sender as unknown as WebContents
+}
+
+/**
+ * Starts a managed stream. Disposing the chat runtime in `afterEach`
+ * interrupts streams a test leaves running, which rejects their promise;
+ * mark it handled so fire-and-forget tests don't raise unhandled
+ * rejections. Tests that `await` the returned promise still see failures.
+ */
+function runManagedStream(
+  ...args: Parameters<typeof runManagedStreamImpl>
+): ReturnType<typeof runManagedStreamImpl> {
+  const run = runManagedStreamImpl(...args)
+  run.catch(() => {})
+  return run
 }
 
 /** Drain microtasks so `runManagedStream`'s for-await loop picks up
@@ -120,6 +142,8 @@ beforeEach(() => {
   vi.useFakeTimers()
   _resetActiveStreamsForTests()
   mockWriteThread.mockReset()
+  mockWriteThreadMessages.mockReset()
+  mockWriteThreadMessages.mockReturnValue(true)
   mockReadThread.mockReset()
   mockReadThread.mockImplementation((id: string) => ({
     id,
@@ -263,12 +287,21 @@ describe('active-streams registry', () => {
     controller.enqueue({ type: 'text-delta', id: 't1', delta: 'partial' })
     await flushMicrotasks()
 
-    expect(mockWriteThread).not.toHaveBeenCalled()
+    expect(mockWriteThreadMessages).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(300)
-    expect(mockWriteThread).toHaveBeenCalled()
+    expect(mockWriteThreadMessages).toHaveBeenCalledWith(
+      'thread-4',
+      expect.any(Array),
+      { skipSearchIndex: true, streamingTailOnly: true }
+    )
 
     controller.close()
     await run
+    expect(mockWriteThreadMessages).toHaveBeenLastCalledWith(
+      'thread-4',
+      expect.any(Array),
+      { skipSearchIndex: false, streamingTailOnly: true }
+    )
   })
 
   it('force-flushes the final snapshot at finish', async () => {
@@ -293,10 +326,11 @@ describe('active-streams registry', () => {
 
     await run
 
-    expect(mockWriteThread).toHaveBeenCalled()
-    const lastCall = mockWriteThread.mock.calls.at(-1) as
-      [{ id?: string }] | undefined
-    expect(lastCall?.[0]?.id).toBe('thread-5')
+    expect(mockWriteThreadMessages).toHaveBeenCalled()
+    const lastCall = mockWriteThreadMessages.mock.calls.at(-1) as
+      [string, unknown[], { skipSearchIndex?: boolean }] | undefined
+    expect(lastCall?.[0]).toBe('thread-5')
+    expect(lastCall?.[2]?.skipSearchIndex).toBe(false)
   })
 
   it('cancelStream aborts the underlying controller', async () => {
@@ -337,7 +371,7 @@ describe('active-streams registry', () => {
     controller.enqueue({ type: 'text-delta', id: 't1', delta: 'partial' })
     await flushMicrotasks()
 
-    expect(mockWriteThread).not.toHaveBeenCalled()
+    expect(mockWriteThreadMessages).not.toHaveBeenCalled()
     expect(cancelStream('thread-cancel-persist')).toBe(true)
 
     controller.error(
@@ -345,7 +379,7 @@ describe('active-streams registry', () => {
     )
     await run
 
-    expect(mockWriteThread).toHaveBeenCalled()
+    expect(mockWriteThreadMessages).toHaveBeenCalled()
     expect(getActiveStreamId('thread-cancel-persist')).toBeNull()
   })
 
@@ -367,9 +401,9 @@ describe('active-streams registry', () => {
     controller.enqueue({ type: 'text-delta', id: 't1', delta: 'partial' })
     await flushMicrotasks()
 
-    expect(mockWriteThread).not.toHaveBeenCalled()
+    expect(mockWriteThreadMessages).not.toHaveBeenCalled()
     shutdownAllActiveStreams()
-    expect(mockWriteThread).toHaveBeenCalled()
+    expect(mockWriteThreadMessages).toHaveBeenCalled()
   })
 
   it('shutdownChatRuntime flushes pending snapshots even after health flips', async () => {
@@ -390,9 +424,9 @@ describe('active-streams registry', () => {
     controller.enqueue({ type: 'text-delta', id: 't1', delta: 'partial' })
     await flushMicrotasks()
 
-    expect(mockWriteThread).not.toHaveBeenCalled()
+    expect(mockWriteThreadMessages).not.toHaveBeenCalled()
     await shutdownChatRuntime()
-    expect(mockWriteThread).toHaveBeenCalled()
+    expect(mockWriteThreadMessages).toHaveBeenCalled()
   })
 
   it('flush still works if health is marked unavailable before shutdownAllActiveStreams', async () => {
@@ -415,7 +449,7 @@ describe('active-streams registry', () => {
 
     markChatRuntimeUnavailable('runtime_disposing')
     shutdownAllActiveStreams()
-    expect(mockWriteThread).toHaveBeenCalled()
+    expect(mockWriteThreadMessages).toHaveBeenCalled()
   })
 
   it('rejects a second stream for the same chatId while one is still running', async () => {
@@ -454,7 +488,7 @@ describe('active-streams registry', () => {
   })
 
   it('broadcasts chat:stream:persist-error once when the snapshot write fails', async () => {
-    mockWriteThread.mockImplementation(() => {
+    mockWriteThreadMessages.mockImplementation(() => {
       throw new Error('disk full')
     })
 

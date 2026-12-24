@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { usePrompt } from '@/common/hooks/use-prompt'
 import type { UseFormReturn } from 'react-hook-form'
 import { Label } from '@/common/components/ui/label'
@@ -24,27 +26,81 @@ export function ManageClientsButton({
   className,
 }: ManageClientsButtonProps) {
   const promptForm = usePrompt()
+  const [loadingRequest, setLoadingRequest] = useState<{
+    groupName: string
+    requestId: number
+  } | null>(null)
+  const [prevGroupName, setPrevGroupName] = useState(groupName)
 
-  const {
-    installedClients,
-    defaultValues,
-    reconcileGroupClients,
-    getClientFieldName,
-  } = useManageClients(groupName)
+  if (prevGroupName !== groupName) {
+    setPrevGroupName(groupName)
+    if (loadingRequest !== null) {
+      setLoadingRequest(null)
+    }
+  }
+
+  const isLoadingSnapshot =
+    loadingRequest !== null && loadingRequest.groupName === groupName
+  const requestIdRef = useRef(0)
+  const activeGroupRef = useRef<string | null>(groupName)
+
+  useEffect(() => {
+    activeGroupRef.current = groupName
+    requestIdRef.current += 1
+    return () => {
+      activeGroupRef.current = null
+      requestIdRef.current += 1
+    }
+  }, [groupName])
+
+  const { loadClientsSnapshot, reconcileGroupClients, getClientFieldName } =
+    useManageClients(groupName, { enabled: false })
 
   const { mutateAsync: saveClients } = useToastMutation({
-    mutationFn: reconcileGroupClients,
+    mutationFn: ({
+      desiredValues,
+      snapshot,
+    }: {
+      desiredValues: Record<string, boolean>
+      snapshot: Awaited<ReturnType<typeof loadClientsSnapshot>>
+    }) => reconcileGroupClients(desiredValues, snapshot),
     loadingMsg: 'Saving client settings...',
     successMsg: 'Client settings saved',
     errorMsg: 'Failed to save client settings',
   })
 
   const handleManageClients = async () => {
+    const requestId = ++requestIdRef.current
+    setLoadingRequest({ groupName, requestId })
+
+    let snapshot: Awaited<ReturnType<typeof loadClientsSnapshot>>
+    try {
+      snapshot = await loadClientsSnapshot()
+    } catch {
+      if (requestIdRef.current === requestId) {
+        toast.error('Failed to load clients')
+      }
+      return
+    } finally {
+      setLoadingRequest((current) =>
+        current?.requestId === requestId ? null : current
+      )
+    }
+
+    if (
+      requestIdRef.current !== requestId ||
+      activeGroupRef.current !== snapshot.groupName
+    ) {
+      return
+    }
+
+    const { installedClients, defaultValues } = snapshot
+
     const registeredClientsCount =
       Object.values(defaultValues).filter(Boolean).length
 
     trackEvent('Manage clients opened', {
-      is_default_group: String(groupName === 'default'),
+      is_default_group: String(snapshot.groupName === 'default'),
       installed_clients_count: installedClients.length,
       registered_clients_count: registeredClientsCount,
     })
@@ -99,7 +155,7 @@ export function ManageClientsButton({
     })
 
     if (result) {
-      await saveClients(result)
+      await saveClients({ desiredValues: result, snapshot })
     }
   }
 
@@ -107,6 +163,7 @@ export function ManageClientsButton({
     <Button
       variant={variant}
       onClick={handleManageClients}
+      disabled={isLoadingSnapshot}
       className={cn('rounded-full', className)}
     >
       <Code className="mr-2 size-4" />

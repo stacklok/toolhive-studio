@@ -21,6 +21,7 @@ describe('setupSecretProvider', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
+    vi.mocked(postApiV1BetaSecrets).mockClear()
     queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     })
@@ -69,5 +70,44 @@ describe('setupSecretProvider', () => {
       body: { provider_type: 'encrypted' },
       throwOnError: true,
     })
+  })
+
+  it('skips subsequent checks once SECRET_PROVIDER_READY_KEY is set', async () => {
+    const queryFn = vi.fn().mockResolvedValue({ provider_type: 'plaintext' })
+    vi.mocked(getApiV1BetaSecretsDefaultOptions).mockReturnValue({
+      queryKey: ['secrets-default-cached'] as unknown as ReturnType<
+        typeof getApiV1BetaSecretsDefaultOptions
+      >['queryKey'],
+      queryFn,
+    })
+
+    await setupSecretProvider(queryClient)
+    await setupSecretProvider(queryClient)
+
+    expect(queryFn).toHaveBeenCalledTimes(1)
+    expect(postApiV1BetaSecrets).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not mark provider ready when creation fails so subsequent calls retry', async () => {
+    const queryFn = vi.fn().mockRejectedValue(new Error('lookup failed'))
+    vi.mocked(getApiV1BetaSecretsDefaultOptions).mockReturnValue({
+      queryKey: ['secrets-default-retry'] as unknown as ReturnType<
+        typeof getApiV1BetaSecretsDefaultOptions
+      >['queryKey'],
+      queryFn,
+    })
+    vi.mocked(postApiV1BetaSecrets).mockClear()
+    vi.mocked(postApiV1BetaSecrets)
+      .mockRejectedValueOnce(new Error('create failed'))
+      .mockResolvedValueOnce(undefined as never)
+
+    await expect(setupSecretProvider(queryClient)).rejects.toThrow(
+      'create failed'
+    )
+    expect(queryClient.getQueryData(['secret-provider-ready'])).toBeUndefined()
+
+    await expect(setupSecretProvider(queryClient)).resolves.toBeUndefined()
+    expect(queryClient.getQueryData(['secret-provider-ready'])).toBe(true)
+    expect(postApiV1BetaSecrets).toHaveBeenCalledTimes(2)
   })
 })

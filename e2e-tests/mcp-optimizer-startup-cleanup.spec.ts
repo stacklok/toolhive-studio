@@ -54,6 +54,11 @@ async function createGroupViaUi(
   await window.getByLabel(/name/i).fill(groupName)
   await window.getByRole('button', { name: /create/i }).click()
   await window.getByRole('dialog').waitFor({ state: 'hidden' })
+  // PromptProvider resolves and closes the dialog before AddGroupButton
+  // invokes createGroupMutation.mutateAsync(), so wait for the created group
+  // link to render in the sidebar (confirming POST /api/v1beta/groups
+  // succeeded and the groups query refetched).
+  await window.getByRole('link', { name: groupName }).waitFor()
 }
 
 async function seedOptimizerState(

@@ -9,6 +9,8 @@ import {
 } from '@/common/components/settings/registry/registry-errors-message'
 
 const REGISTRY_AUTH_REDIRECTED_KEY = ['registry-auth-redirected']
+export const REGISTRY_AUTH_CHECKED_KEY = ['registry-auth-checked']
+const REGISTRY_AUTH_STALE_TIME_MS = 15_000
 export const REGISTRY_PENDING_TOAST_KEY = ['registry-pending-toast']
 
 function shouldRedirect(queryClient: QueryClient, pathname: string): boolean {
@@ -40,20 +42,36 @@ export async function handleRegistryAuthRedirect(
   queryClient: QueryClient,
   pathname: string
 ): Promise<void> {
+  // Skip IPC + registry HTTP probe entirely when we wouldn't redirect anyway
+  // (already on /settings or already notified).
+  if (!shouldRedirect(queryClient, pathname)) return
+
+  // Skip repeated IPC + GET /api/v1beta/registry calls while a recent healthy
+  // check is still fresh in the query cache.
+  const cachedState = queryClient.getQueryState<boolean>(
+    REGISTRY_AUTH_CHECKED_KEY
+  )
+  if (
+    cachedState?.data === true &&
+    Date.now() - cachedState.dataUpdatedAt < REGISTRY_AUTH_STALE_TIME_MS
+  ) {
+    return
+  }
+
   const toolhiveStatus = await window.electronAPI.getToolhiveStatus()
 
-  if (
-    toolhiveStatus.processError === REGISTRY_AUTH_REQUIRED &&
-    shouldRedirect(queryClient, pathname)
-  ) {
+  if (toolhiveStatus.processError === REGISTRY_AUTH_REQUIRED) {
+    if (!shouldRedirect(queryClient, pathname)) return
     performRedirect(queryClient, REGISTRY_AUTH_REQUIRED_TOAST_MESSAGE)
   }
 
   try {
     await getApiV1BetaRegistry({ throwOnError: true })
+    queryClient.setQueryData(REGISTRY_AUTH_CHECKED_KEY, true)
   } catch (error) {
     const toastMessage = getRegistryErrorToastMessage(error)
-    if (toastMessage && shouldRedirect(queryClient, pathname)) {
+    if (toastMessage) {
+      if (!shouldRedirect(queryClient, pathname)) return
       performRedirect(queryClient, toastMessage)
     }
   }

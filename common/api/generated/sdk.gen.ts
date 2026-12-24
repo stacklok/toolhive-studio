@@ -591,7 +591,8 @@ export const getApiV1BetaPluginsBuilds = <ThrowOnError extends boolean = false>(
 /**
  * Delete a locally-built plugin artifact
  *
- * Remove a locally-built OCI plugin artifact and its blobs from the local store
+ * Remove a locally-built OCI plugin artifact and its blobs from the local store.
+ * The path parameter may contain slashes (e.g. org/plugin:v1), matched via wildcard route /builds*.
  */
 export const deleteApiV1BetaPluginsBuildsByTag = <
   ThrowOnError extends boolean = false,
@@ -1198,7 +1199,8 @@ export const getApiV1BetaSkillsBuilds = <ThrowOnError extends boolean = false>(
 /**
  * Delete a locally-built skill artifact
  *
- * Remove a locally-built OCI skill artifact and its blobs from the local store
+ * Remove a locally-built OCI skill artifact and its blobs from the local store.
+ * The path parameter may contain slashes (e.g. org/skill:v1), matched via wildcard route /builds*.
  */
 export const deleteApiV1BetaSkillsBuildsByTag = <
   ThrowOnError extends boolean = false,

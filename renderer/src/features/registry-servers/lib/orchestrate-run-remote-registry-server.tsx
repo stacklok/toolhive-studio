@@ -21,10 +21,15 @@ export function convertCreateRequestToFormData(
       bearer_token: undefined,
       issuer: createRequest.oauth_config?.issuer ?? '',
       oauth_params: undefined,
+      resource: createRequest.oauth_config?.resource ?? '',
       scopes: Array.isArray(createRequest.oauth_config?.scopes)
         ? createRequest.oauth_config.scopes.join(',')
         : createRequest.oauth_config?.scopes || '',
       token_url: createRequest.oauth_config?.token_url ?? '',
+    },
+    header_forward: {
+      add_headers_from_secret: [],
+      add_plaintext_headers: [],
     },
     auth_type: authType,
     group: 'default',

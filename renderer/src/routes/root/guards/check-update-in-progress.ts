@@ -4,6 +4,8 @@ import log from 'electron-log/renderer'
  * Checks whether the Electron auto-updater is currently applying an update.
  * When true the caller should skip all health/API checks because the backend
  * is restarting and temporarily unreachable.
+ * Kept live (uncached) so an update starting right after a navigation never
+ * bypasses the shutdown/update safeguard.
  * Returns false if the IPC call is unavailable (e.g. dev mode without Electron).
  */
 export async function checkUpdateInProgress(): Promise<boolean> {

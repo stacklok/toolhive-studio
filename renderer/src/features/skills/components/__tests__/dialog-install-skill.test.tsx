@@ -642,3 +642,319 @@ describe('Bug #2599', () => {
     })
   })
 })
+
+describe('Skill source conflict handling', () => {
+  const differentSourceConflictMessage =
+    'skill "my-skill" is already installed from "git://github.com/test/my-skill"; use force to replace it with "git://github.com/other/my-skill"'
+
+  it('offers overwrite and retries with force when replacing a skill from a different source', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    const onOpenChange = vi.fn()
+
+    mockedPostApiV1BetaSkills.overrideHandler(async (_data, { request }) => {
+      const body = (await request.clone().json()) as { force?: boolean }
+      if (body.force) {
+        return HttpResponse.json({
+          skill: {
+            reference: 'git://github.com/other/my-skill',
+            status: 'installed',
+            scope: 'user',
+            metadata: { name: 'my-skill' },
+          },
+        })
+      }
+      return HttpResponse.json(
+        { error: differentSourceConflictMessage },
+        { status: 409 }
+      )
+    })
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={onOpenChange} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/other/my-skill'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /overwrite and install/i })
+      ).toBeInTheDocument()
+    })
+
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent(/skill installed from a different source/i)
+    expect(alert).toHaveTextContent('git://github.com/test/my-skill')
+    expect(alert).toHaveTextContent(/switch its source/i)
+
+    await user.click(
+      screen.getByRole('button', { name: /overwrite and install/i })
+    )
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    const posts = rec.recordedRequests.filter(
+      (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills'
+    )
+    expect(posts).toHaveLength(2)
+    expect(posts[0]?.payload).not.toHaveProperty('force')
+    expect(posts[1]?.payload).toMatchObject({
+      name: 'git://github.com/other/my-skill',
+      scope: 'user',
+      force: true,
+    })
+  })
+
+  it('does not offer parent force overwrite for dependency source conflicts', async () => {
+    const user = userEvent.setup()
+    const depConflictMessage =
+      'dependency "shared-dep" of "parent-b" is already installed from "git://github.com/test/shared-dep"; to replace it, install "git://github.com/other/shared-dep" on its own with force, then retry'
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json({ error: depConflictMessage }, { status: 409 })
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/test/parent-b'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(depConflictMessage)
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('displays 422 git skill name mismatch errors without offering force overwrite', async () => {
+    const user = userEvent.setup()
+    const nameMismatchMessage =
+      'skill name "my-skill" in SKILL.md does not match git reference name "my-skill-cli"'
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json({ error: nameMismatchMessage }, { status: 422 })
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/test/my-skill-cli'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(nameMismatchMessage)
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not offer overwrite for non-409 responses even if error text mentions force', async () => {
+    const user = userEvent.setup()
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json(
+        { error: differentSourceConflictMessage },
+        { status: 500 }
+      )
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/other/my-skill'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        differentSourceConflictMessage
+      )
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('does not offer parent force overwrite for dependency unmanaged-directory conflicts', async () => {
+    const user = userEvent.setup()
+    const depUnmanagedMessage =
+      'installing dependency "git://github.com/test/shared-dep" (required by "parent-b"): directory "/Users/me/.agents/skills/shared-dep" exists but is not managed by ToolHive; use force to overwrite'
+
+    mockedPostApiV1BetaSkills.overrideHandler(() =>
+      HttpResponse.json({ error: depUnmanagedMessage }, { status: 409 })
+    )
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'git://github.com/test/parent-b'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(depUnmanagedMessage)
+    })
+
+    expect(
+      screen.queryByRole('button', { name: /overwrite/i })
+    ).not.toBeInTheDocument()
+  })
+
+  it('clears overwrite confirmation and omits force when version changes after a conflict', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    let callCount = 0
+
+    mockedPostApiV1BetaSkills.overrideHandler(() => {
+      callCount += 1
+      if (callCount === 1) {
+        return HttpResponse.json(
+          { error: differentSourceConflictMessage },
+          { status: 409 }
+        )
+      }
+      return HttpResponse.json({
+        skill: {
+          reference: 'ghcr.io/other/my-skill:v2.0.0',
+          status: 'installed',
+          scope: 'user',
+          metadata: { name: 'my-skill' },
+        },
+      })
+    })
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'ghcr.io/other/my-skill'
+    )
+    await user.type(screen.getByLabelText(/version/i), 'v1.0.0')
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /overwrite and install/i })
+      ).toBeInTheDocument()
+    })
+
+    const versionInput = screen.getByLabelText(/version/i)
+    await user.clear(versionInput)
+    await user.type(versionInput, 'v2.0.0')
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: /overwrite and install/i })
+      ).not.toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      const posts = rec.recordedRequests.filter(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills'
+      )
+      expect(posts).toHaveLength(2)
+      expect(posts[1]?.payload).toMatchObject({
+        name: 'ghcr.io/other/my-skill',
+        version: 'v2.0.0',
+      })
+      expect(posts[1]?.payload).not.toHaveProperty('force')
+    })
+  })
+
+  it('clears overwrite confirmation and omits force when clients change after a conflict', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    let callCount = 0
+
+    mockedGetApiV1BetaDiscoveryClients.reset()
+    mockedPostApiV1BetaSkills.overrideHandler(() => {
+      callCount += 1
+      if (callCount === 1) {
+        return HttpResponse.json(
+          { error: differentSourceConflictMessage },
+          { status: 409 }
+        )
+      }
+      return HttpResponse.json({
+        skill: {
+          reference: 'ghcr.io/other/my-skill',
+          status: 'installed',
+          scope: 'user',
+          metadata: { name: 'my-skill' },
+        },
+      })
+    })
+
+    renderWithProviders(<DialogInstallSkill open onOpenChange={vi.fn()} />)
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /select clients/i })
+      ).toBeInTheDocument()
+    })
+
+    await user.type(
+      screen.getByLabelText(/name or reference/i),
+      'ghcr.io/other/my-skill'
+    )
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /overwrite and install/i })
+      ).toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /select clients/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'claude-code' })
+      ).toBeInTheDocument()
+    })
+    await user.click(
+      screen.getByRole('menuitemcheckbox', { name: 'claude-code' })
+    )
+    await user.keyboard('{Escape}')
+    await waitFor(() => {
+      expect(screen.queryByRole('menuitemcheckbox')).not.toBeInTheDocument()
+    })
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: /overwrite and install/i })
+      ).not.toBeInTheDocument()
+    })
+
+    await user.click(screen.getByRole('button', { name: /^install$/i }))
+
+    await waitFor(() => {
+      const posts = rec.recordedRequests.filter(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills'
+      )
+      expect(posts).toHaveLength(2)
+      expect(posts[1]?.payload).toMatchObject({
+        name: 'ghcr.io/other/my-skill',
+        clients: ['claude-code'],
+      })
+      expect(posts[1]?.payload).not.toHaveProperty('force')
+    })
+  })
+})

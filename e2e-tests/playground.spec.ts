@@ -1,6 +1,7 @@
 import {
   test,
   expect,
+  DEFAULT_TIMEOUT,
   LONG_TIMEOUT,
   TEST_GROUP_NAME,
 } from './fixtures/electron'
@@ -96,8 +97,15 @@ async function enableMcpServer(
     .getByText(/\d+ tools/i)
     .first()
     .waitFor()
-  // Close the dropdown before continuing
-  await window.keyboard.press('Escape')
+  // Close the dropdown before continuing. Radix only lets the topmost layer
+  // handle Escape, so while the server-name tooltip is still fading out it
+  // swallows the key press and the menu stays open. The next Enter would then
+  // toggle the server back off instead of sending the message.
+  const menu = window.getByRole('menu', { name: /mcp server picker/i })
+  await expect(async () => {
+    await window.keyboard.press('Escape')
+    await expect(menu).toBeHidden({ timeout: 1_000 })
+  }).toPass({ timeout: DEFAULT_TIMEOUT })
 }
 
 async function selectOllamaModel(window: Page): Promise<void> {

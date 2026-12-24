@@ -9,6 +9,7 @@ const mockGenerateText = vi.hoisted(() => vi.fn())
 const mockConvertToModelMessages = vi.hoisted(() => vi.fn())
 const mockGetThread = vi.hoisted(() => vi.fn())
 const mockWriteThread = vi.hoisted(() => vi.fn())
+const mockWriteThreadMetadata = vi.hoisted(() => vi.fn(() => true))
 const mockReadSelectedModel = vi.hoisted(() => vi.fn())
 const mockReadChatProvider = vi.hoisted(() => vi.fn())
 const mockReadThreadSelectedModel = vi.hoisted(() =>
@@ -27,8 +28,11 @@ vi.mock('ai', () => ({
 }))
 
 vi.mock('../../db/readers/threads-reader', () => ({
+  threadExists: vi.fn((id: string) => Boolean(mockGetThread(id))),
   readThread: mockGetThread,
-  readAllThreads: vi.fn(() => []),
+  readThreadSummaries: vi.fn(() => ({ threads: [], nextCursor: null })),
+  readThreadSummary: vi.fn(() => null),
+  searchThreads: vi.fn(() => []),
   readActiveThreadId: vi.fn(),
   readThreadCount: vi.fn(() => 0),
   readThreadSelectedModel: mockReadThreadSelectedModel,
@@ -38,12 +42,16 @@ vi.mock('../../db/readers/threads-reader', () => ({
 
 vi.mock('../../db/writers/threads-writer', () => ({
   writeThread: mockWriteThread,
+  writeThreadMessages: vi.fn(() => true),
+  writeThreadMetadata: mockWriteThreadMetadata,
+  appendMessageToThread: vi.fn(() => true),
   deleteThreadFromDb: vi.fn(),
   clearAllThreadsFromDb: vi.fn(),
   writeActiveThread: vi.fn(),
   writeThreadSelectedModel: vi.fn(),
   writeThreadEnabledMcpTools: vi.fn(),
   writeThreadEnabledSkills: vi.fn(),
+  writeThreadArchived: vi.fn(() => true),
 }))
 
 vi.mock('../../db/readers/agents-reader', () => ({
@@ -130,7 +138,7 @@ describe('generateThreadTitle', () => {
         success: false,
         error: 'Thread not found',
       })
-      expect(mockWriteThread).not.toHaveBeenCalled()
+      expect(mockWriteThreadMetadata).not.toHaveBeenCalled()
     })
 
     it('returns failure when thread has no user message', async () => {
@@ -177,9 +185,9 @@ describe('generateThreadTitle', () => {
         success: true,
         title: 'Hello',
       })
-      expect(mockWriteThread).toHaveBeenCalledWith(
+      expect(mockWriteThreadMetadata).toHaveBeenCalledWith(
+        'thread-1',
         expect.objectContaining({
-          id: 'thread-1',
           title: 'Hello',
           titleEditedByUser: false,
         })
@@ -218,7 +226,7 @@ describe('generateThreadTitle', () => {
         success: false,
         error: 'Empty title generated',
       })
-      expect(mockWriteThread).not.toHaveBeenCalled()
+      expect(mockWriteThreadMetadata).not.toHaveBeenCalled()
     })
   })
 
@@ -235,12 +243,12 @@ describe('generateThreadTitle', () => {
       })
     })
 
-    it('calls writeThread with title and titleEditedByUser: false', async () => {
+    it('calls writeThreadMetadata with title and titleEditedByUser: false', async () => {
       mockGenerateText.mockResolvedValue({ text: 'Auto Title' })
       await generateThreadTitle('thread-1')
-      expect(mockWriteThread).toHaveBeenCalledWith(
+      expect(mockWriteThreadMetadata).toHaveBeenCalledWith(
+        'thread-1',
         expect.objectContaining({
-          id: 'thread-1',
           title: 'Auto Title',
           titleEditedByUser: false,
         })
@@ -383,7 +391,7 @@ describe('generateThreadTitle', () => {
         updated: false,
       })
       expect(mockGenerateText).not.toHaveBeenCalled()
-      expect(mockWriteThread).not.toHaveBeenCalled()
+      expect(mockWriteThreadMetadata).not.toHaveBeenCalled()
     })
 
     it('skips LLM after the first assistant exchange', async () => {
@@ -437,17 +445,17 @@ describe('generateThreadTitle', () => {
         updated: false,
       })
       expect(mockGenerateText).not.toHaveBeenCalled()
-      expect(mockWriteThread).not.toHaveBeenCalled()
+      expect(mockWriteThreadMetadata).not.toHaveBeenCalled()
     })
 
     it('writes once with the LLM title', async () => {
       mockGenerateText.mockResolvedValue({ text: 'Great Title' })
       await generateThreadTitle('thread-1')
 
-      expect(mockWriteThread).toHaveBeenCalledTimes(1)
-      expect(mockWriteThread).toHaveBeenCalledWith(
+      expect(mockWriteThreadMetadata).toHaveBeenCalledTimes(1)
+      expect(mockWriteThreadMetadata).toHaveBeenCalledWith(
+        'thread-1',
         expect.objectContaining({
-          id: 'thread-1',
           title: 'Great Title',
           titleEditedByUser: false,
         })
@@ -470,7 +478,7 @@ describe('generateThreadTitle', () => {
         title: 'Hello',
         updated: false,
       })
-      expect(mockWriteThread).not.toHaveBeenCalled()
+      expect(mockWriteThreadMetadata).not.toHaveBeenCalled()
     })
 
     it('still auto-titles when a legacy hollow assistant is present', async () => {

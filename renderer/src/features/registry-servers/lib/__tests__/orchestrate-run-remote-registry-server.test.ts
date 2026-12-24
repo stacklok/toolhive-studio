@@ -24,4 +24,22 @@ describe('convertCreateRequestToFormData', () => {
     })
     expect(result.name).toBe('my-server')
   })
+
+  it('preserves oauth_config.resource from registry metadata', () => {
+    const result = convertCreateRequestToFormData({
+      ...baseRequest,
+      oauth_config: {
+        resource: 'https://mcp.example.com/mcp',
+      },
+    })
+    expect(result.oauth_config.resource).toBe('https://mcp.example.com/mcp')
+  })
+
+  it('initializes header_forward with empty arrays', () => {
+    const result = convertCreateRequestToFormData(baseRequest)
+    expect(result.header_forward).toEqual({
+      add_headers_from_secret: [],
+      add_plaintext_headers: [],
+    })
+  })
 })

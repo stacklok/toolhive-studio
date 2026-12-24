@@ -1,6 +1,10 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  focusManager,
+  QueryClient,
+  QueryClientProvider,
+} from '@tanstack/react-query'
 import React, { type ReactNode } from 'react'
 import { useAppVersion } from '../use-app-version'
 
@@ -85,5 +89,55 @@ describe('useAppVersion', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true))
     expect(result.current.data?.toolhiveVersion).toBe('Unknown')
+  })
+
+  it('skips focus refetch within 5 minutes and refreshes update badge on focus once stale', async () => {
+    vi.useFakeTimers()
+    try {
+      mockGetCliStatus.mockResolvedValue(mockCliStatus('0.1.39'))
+      mockGetAppVersion
+        .mockResolvedValueOnce({
+          currentVersion: '1.0.0',
+          latestVersion: '1.0.0',
+          isNewVersionAvailable: false,
+        })
+        .mockResolvedValueOnce({
+          currentVersion: '1.0.0',
+          latestVersion: '1.1.0',
+          isNewVersionAvailable: true,
+        })
+
+      const { result } = renderHook(() => useAppVersion(), {
+        wrapper: createWrapper(),
+      })
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(result.current.data?.isNewVersionAvailable).toBe(false)
+      expect(mockGetAppVersion).toHaveBeenCalledTimes(1)
+
+      // Focusing within the 5-minute staleTime does not refetch
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mockGetAppVersion).toHaveBeenCalledTimes(1)
+
+      // Focusing after the 5-minute staleTime refreshes the update badge
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+        focusManager.setFocused(false)
+        focusManager.setFocused(true)
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(mockGetAppVersion).toHaveBeenCalledTimes(2)
+      expect(result.current.data?.isNewVersionAvailable).toBe(true)
+    } finally {
+      focusManager.setFocused(undefined)
+      vi.useRealTimers()
+    }
   })
 })

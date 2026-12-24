@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { toast } from 'sonner'
+import { HttpResponse } from 'msw'
 import { DialogBuildSkill } from '../dialog-build-skill'
 import { recordRequests } from '@/common/mocks/node'
 import { mockedPostApiV1BetaSkillsBuild } from '@/common/mocks/fixtures/skills_build/post'
@@ -21,11 +22,22 @@ const renderWithProviders = (component: React.ReactElement) => {
 }
 
 describe('DialogBuildSkill', () => {
-  it('renders path and tag fields', () => {
+  it('renders path and tag fields with scoped tag placeholder and help text', () => {
     renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
 
     expect(screen.getByText(/^path$/i)).toBeInTheDocument()
     expect(screen.getByText(/^tag/i)).toBeInTheDocument()
+    expect(
+      screen.getByPlaceholderText('e.g. v1.0.0 or my-skill:v1.0.0')
+    ).toBeInTheDocument()
+    expect(screen.getByText('<skill-name>:latest')).toBeInTheDocument()
+    expect(screen.getByText('<skill-name>:v1.0.0')).toBeInTheDocument()
+    expect(screen.getByText('my-skill:v1.0.0')).toBeInTheDocument()
+    expect(screen.getByText('org/my-skill:v1.0.0')).toBeInTheDocument()
+    expect(
+      screen.getByText('ghcr.io/my-org/skills/my-skill:v1.0.0')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/localhost\//i)).not.toBeInTheDocument()
   })
 
   it('shows validation error when path is empty', async () => {
@@ -72,7 +84,10 @@ describe('DialogBuildSkill', () => {
       ).toHaveValue('/home/user/my-skill')
     })
 
-    await user.type(screen.getByPlaceholderText(/e\.g\. v1\.0\.0/i), 'v1.0.0')
+    await user.type(
+      screen.getByLabelText(/^tag/i),
+      'ghcr.io/my-org/skills/my-skill:v1.0.0'
+    )
     await user.click(screen.getByRole('button', { name: /^build$/i }))
 
     await waitFor(() => {
@@ -82,7 +97,7 @@ describe('DialogBuildSkill', () => {
       expect(postCall).toBeDefined()
       expect(postCall?.payload).toMatchObject({
         path: '/home/user/my-skill',
-        tag: 'v1.0.0',
+        tag: 'ghcr.io/my-org/skills/my-skill:v1.0.0',
       })
     })
   })
@@ -314,7 +329,7 @@ describe('DialogBuildSkill', () => {
         screen.getByPlaceholderText(/paste or type a folder/i)
       ).toHaveValue('/home/user/my-skill')
     })
-    await user.type(screen.getByPlaceholderText(/e\.g\. v1\.0\.0/i), 'v3.4.5')
+    await user.type(screen.getByLabelText(/^tag/i), 'v3.4.5')
     await user.click(screen.getByRole('button', { name: /^build$/i }))
 
     await waitFor(() => {
@@ -358,10 +373,7 @@ describe('DialogBuildSkill', () => {
     // User typed a full OCI ref into the build form's Tag field. Only
     // the version portion should land in the install dialog's Version
     // field, never the whole conjoined string.
-    await user.type(
-      screen.getByPlaceholderText(/e\.g\. v1\.0\.0/i),
-      'ghcr.io/org/skill:v3.4.5'
-    )
+    await user.type(screen.getByLabelText(/^tag/i), 'ghcr.io/org/skill:v3.4.5')
     await user.click(screen.getByRole('button', { name: /^build$/i }))
 
     await waitFor(() => {
@@ -406,5 +418,255 @@ describe('DialogBuildSkill', () => {
       (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
     )
     expect(postCall).toBeUndefined()
+  })
+
+  it('handles 409 tag conflict and allows confirming force overwrite', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    mockedPostApiV1BetaSkillsBuild.overrideHandler(
+      async (_data, { request }) => {
+        const body = (await request.clone().json()) as {
+          tag?: string
+          force?: boolean
+        }
+        if (body.tag === 'skill-a:v0.1.0' && !body.force) {
+          return HttpResponse.json(
+            {
+              error:
+                'tag "skill-a:v0.1.0" already points to a build of skill "skill-a" (building "skill-b"); pass --force to overwrite',
+            },
+            { status: 409 }
+          )
+        }
+        return HttpResponse.json({ reference: body.tag ?? 'skill-b:latest' })
+      }
+    )
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/skill-b'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/skill-b')
+    })
+
+    const tagInput = screen.getByLabelText(/^tag/i)
+    await user.type(tagInput, 'skill-a:v0.1.0')
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent(/tag already in use/i)
+      expect(alert).toHaveTextContent(/skill-a:v0\.1\.0/)
+      expect(alert).toHaveTextContent(/building will replace it/i)
+      expect(alert).not.toHaveTextContent(/--force/)
+    })
+
+    expect(
+      screen.getByRole('button', { name: /overwrite and build/i })
+    ).toBeInTheDocument()
+
+    // Editing the tag clears the overwrite prompt and does not silently restore it
+    await user.clear(tagInput)
+    await user.type(tagInput, 'v0.1.0')
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /^build$/i })
+      ).toBeInTheDocument()
+    })
+
+    // Re-typing the colliding tag requires a fresh server check before offering overwrite
+    await user.clear(tagInput)
+    await user.type(tagInput, '  skill-a:v0.1.0  ')
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^build$/i })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: /overwrite and build/i })
+      ).toBeInTheDocument()
+    })
+
+    await user.click(
+      screen.getByRole('button', { name: /overwrite and build/i })
+    )
+
+    await waitFor(() => {
+      const postCalls = rec.recordedRequests.filter(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
+      )
+      expect(postCalls).toHaveLength(3)
+      expect(postCalls[0]?.payload).toEqual({
+        path: '/home/user/skill-b',
+        tag: 'skill-a:v0.1.0',
+      })
+      expect(postCalls[1]?.payload).toEqual({
+        path: '/home/user/skill-b',
+        tag: 'skill-a:v0.1.0',
+      })
+      expect(postCalls[2]?.payload).toEqual({
+        path: '/home/user/skill-b',
+        tag: 'skill-a:v0.1.0',
+        force: true,
+      })
+    })
+  })
+
+  it('omits tag when only whitespace is entered', async () => {
+    const user = userEvent.setup()
+    const rec = recordRequests()
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/my-skill'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/my-skill')
+    })
+
+    await user.type(screen.getByLabelText(/^tag/i), '   ')
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      const postCall = rec.recordedRequests.find(
+        (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
+      )
+      expect(postCall).toBeDefined()
+      expect(postCall?.payload).toEqual({
+        path: '/home/user/my-skill',
+      })
+    })
+  })
+
+  it('splits scoped name:tag returned from a bare tag build into install defaults', async () => {
+    const user = userEvent.setup()
+    mockedPostApiV1BetaSkillsBuild.override(() => ({
+      reference: 'my-skill:v0.1.0',
+    }))
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/my-skill'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/my-skill')
+    })
+
+    await user.type(screen.getByLabelText(/^tag/i), 'v0.1.0')
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalledWith(
+        expect.stringContaining('my-skill:v0.1.0'),
+        expect.any(Object)
+      )
+    })
+
+    const lastCall = vi.mocked(toast.success).mock.calls.at(-1)
+    const opts = lastCall?.[1] as
+      { action?: { onClick?: () => void } } | undefined
+    opts?.action?.onClick?.()
+
+    const nameInput = await screen.findByLabelText(/name or reference/i)
+    expect(nameInput).toHaveValue('my-skill')
+
+    const installDialog = nameInput.closest(
+      '[role="dialog"]'
+    ) as HTMLElement | null
+    expect(installDialog).not.toBeNull()
+    expect(
+      within(installDialog!).getByPlaceholderText('e.g. v1.0.0')
+    ).toHaveValue('v0.1.0')
+  })
+
+  it('does not duplicate a bare tag into the install dialog version field', async () => {
+    const user = userEvent.setup()
+    mockedPostApiV1BetaSkillsBuild.override(() => ({
+      reference: 'v0.1.0',
+    }))
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/my-skill'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/my-skill')
+    })
+
+    await user.type(screen.getByLabelText(/^tag/i), 'v0.1.0')
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      expect(toast.success).toHaveBeenCalled()
+    })
+
+    const lastCall = vi.mocked(toast.success).mock.calls.at(-1)
+    const opts = lastCall?.[1] as
+      { action?: { onClick?: () => void } } | undefined
+    opts?.action?.onClick?.()
+
+    const nameInput = await screen.findByLabelText(/name or reference/i)
+    expect(nameInput).toHaveValue('v0.1.0')
+
+    const installDialog = nameInput.closest(
+      '[role="dialog"]'
+    ) as HTMLElement | null
+    expect(installDialog).not.toBeNull()
+    expect(
+      within(installDialog!).getByPlaceholderText('e.g. v1.0.0')
+    ).toHaveValue('')
+  })
+
+  it('clears the 409 overwrite prompt when the dialog is closed', async () => {
+    const user = userEvent.setup()
+    mockedPostApiV1BetaSkillsBuild.activateScenario('conflict')
+    vi.mocked(window.electronAPI.selectFolder).mockResolvedValue(
+      '/home/user/skill-b'
+    )
+
+    renderWithProviders(<DialogBuildSkill open onOpenChange={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: /browse for folder/i }))
+    await waitFor(() => {
+      expect(
+        screen.getByPlaceholderText(/paste or type a folder/i)
+      ).toHaveValue('/home/user/skill-b')
+    })
+    await user.type(screen.getByLabelText(/^tag/i), 'skill-a:v0.1.0')
+    await user.click(screen.getByRole('button', { name: /^build$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/tag already in use/i)
+    })
+
+    await user.click(screen.getByRole('button', { name: /cancel/i }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: /^build$/i })
+      ).toBeInTheDocument()
+    })
   })
 })

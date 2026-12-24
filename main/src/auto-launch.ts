@@ -32,7 +32,17 @@ export function createDesktopEntry(execPath: string): string {
     .concat('\n')
 }
 
+const AUTO_LAUNCH_CACHE_TTL_MS = 30_000
+
+let cachedAutoLaunch: {
+  platform: NodeJS.Platform
+  value: boolean
+  updatedAt: number
+} | null = null
+
 export function setAutoLaunch(enabled: boolean) {
+  let succeeded = true
+
   if (process.platform === 'darwin') {
     app.setLoginItemSettings({
       openAtLogin: enabled,
@@ -64,6 +74,7 @@ export function setAutoLaunch(enabled: boolean) {
         writeFileSync(desktopFile, desktopEntry)
         log.info(`Created autostart file: ${desktopFile}`)
       } catch (error) {
+        succeeded = false
         log.error('Failed to create autostart file: ', error)
       }
     } else {
@@ -73,13 +84,33 @@ export function setAutoLaunch(enabled: boolean) {
           log.info(`Removed autostart file: ${desktopFile}`)
         }
       } catch (error) {
+        succeeded = false
         log.error('Failed to remove autostart file: ', error)
       }
     }
   }
+
+  if (succeeded) {
+    cachedAutoLaunch = {
+      platform: process.platform,
+      value: enabled,
+      updatedAt: Date.now(),
+    }
+  } else {
+    cachedAutoLaunch = null
+  }
 }
 
 export function getAutoLaunchStatus(): boolean {
+  if (
+    cachedAutoLaunch &&
+    cachedAutoLaunch.platform === process.platform &&
+    Date.now() - cachedAutoLaunch.updatedAt < AUTO_LAUNCH_CACHE_TTL_MS
+  ) {
+    return cachedAutoLaunch.value
+  }
+
+  let value: boolean
   if (process.platform === 'linux') {
     const desktopFile = path.join(
       homedir(),
@@ -87,20 +118,25 @@ export function getAutoLaunchStatus(): boolean {
       'autostart',
       `${AUTO_LAUNCH_DESKTOP_FILENAME}.desktop`
     )
-    return existsSync(desktopFile)
-  }
-
-  // For Windows, we need to pass the same path and args that were used in setAutoLaunch
-  // to get the correct status
-  if (process.platform === 'win32') {
+    value = existsSync(desktopFile)
+  } else if (process.platform === 'win32') {
+    // For Windows, we need to pass the same path and args that were used in setAutoLaunch
+    // to get the correct status
     const settings = app.getLoginItemSettings({
       path: process.execPath,
       args: ['--hidden'],
     })
-    return settings.openAtLogin
+    value = settings.openAtLogin
+  } else {
+    // For macOS, no parameters needed
+    const settings = app.getLoginItemSettings()
+    value = settings.openAtLogin
   }
 
-  // For macOS, no parameters needed
-  const settings = app.getLoginItemSettings()
-  return settings.openAtLogin
+  cachedAutoLaunch = {
+    platform: process.platform,
+    value,
+    updatedAt: Date.now(),
+  }
+  return value
 }

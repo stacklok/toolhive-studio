@@ -3,6 +3,8 @@ import { postApiV1BetaSecrets } from '@common/api/generated/sdk.gen'
 import { getApiV1BetaSecretsDefaultOptions } from '@common/api/generated/@tanstack/react-query.gen'
 import log from 'electron-log/renderer'
 
+const SECRET_PROVIDER_READY_KEY = ['secret-provider-ready']
+
 /**
  * Ensures an encrypted secret provider exists in the backend. Queries the
  * current provider type first; if it is not "encrypted", creates one.
@@ -12,6 +14,10 @@ import log from 'electron-log/renderer'
 export async function setupSecretProvider(
   queryClient: QueryClient
 ): Promise<void> {
+  if (queryClient.getQueryData<boolean>(SECRET_PROVIDER_READY_KEY)) {
+    return
+  }
+
   const createEncryptedProvider = async () =>
     postApiV1BetaSecrets({
       body: { provider_type: 'encrypted' },
@@ -24,6 +30,7 @@ export async function setupSecretProvider(
       if (res?.provider_type !== 'encrypted') {
         await createEncryptedProvider()
       }
+      queryClient.setQueryData(SECRET_PROVIDER_READY_KEY, true)
     })
     .catch(async (err) => {
       log.info(
@@ -31,5 +38,6 @@ export async function setupSecretProvider(
         JSON.stringify(err)
       )
       await createEncryptedProvider()
+      queryClient.setQueryData(SECRET_PROVIDER_READY_KEY, true)
     })
 }

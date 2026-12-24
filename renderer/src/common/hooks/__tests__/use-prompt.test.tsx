@@ -457,4 +457,45 @@ describe('usePrompt', () => {
     expect(screen.getAllByText('Group 2').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Group 3').length).toBeGreaterThan(0)
   })
+
+  it('shows validation error immediately on mount when validateOnMount is true', async () => {
+    const promptProps = {
+      ...generateSimplePrompt({
+        inputType: 'text',
+        initialValue: 'taken-name',
+        title: 'Choose a Name',
+        label: 'Name',
+        validationSchema: z
+          .string()
+          .min(1, 'Name is required')
+          .refine((val) => val !== 'taken-name', {
+            message: 'This name is already taken.',
+          }),
+      }),
+      validateOnMount: true,
+    }
+
+    renderTestComponent({ promptProps })
+
+    await userEvent.click(screen.getByRole('button'))
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeVisible()
+      expect(screen.getByText('This name is already taken.')).toBeVisible()
+    })
+
+    const okButton = screen.getByRole('button', { name: 'OK' })
+    expect(okButton).toBeDisabled()
+
+    const input = screen.getByLabelText('Name')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'new-name')
+
+    await waitFor(() => {
+      expect(
+        screen.queryByText('This name is already taken.')
+      ).not.toBeInTheDocument()
+      expect(okButton).toBeEnabled()
+    })
+  })
 })

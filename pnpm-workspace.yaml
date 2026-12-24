@@ -2,9 +2,9 @@ nodeLinker: hoisted
 engineStrict: true
 
 # Disable pnpm 11's pre-script `verify-deps-before-run` install pass. Without
-# this, the `npm version` step in `on-release.yml` / `pr-build-test.yml`
-# (which mutates `package.json`) makes the next `pnpm run publish` /
-# `pnpm run make` trigger a second install pass that re-resolves overrides.
+# this, the `npm version` step in `on-release.yml`
+# (which mutates `package.json`) makes the next `pnpm run publish`
+# trigger a second install pass that re-resolves overrides.
 # On the `ubuntu-24.04-arm` runner that second pass can hang at end-of-install ~90% of the time in
 # interruptible sleep at ~600MB RSS, blocking the job for 30+ min and
 # producing silent cancels (see v0.35.0-rc.0 through v0.35.3-rc.1).
@@ -29,24 +29,37 @@ allowBuilds:
   msw: true
   sharp: true
 
-auditConfig:
-  ignoreGhsas:
-    - GHSA-rmmr-r34h-pfm5
-
 overrides:
   # Only overrides where parent ranges cannot reach a patched version.
-  # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0 exactly.
-  js-yaml: '>=5.5.0'
+  # @hey-api/json-schema-ref-parser pins js-yaml 4.2.0 exactly; 4.3.2 is the
+  # patched 4.x release.
+  js-yaml: 4.3.3
   # icon-gen declares sharp ^0.33.4 (0.33.x only).
-  'icon-gen>sharp': 0.35.5
-  # @sentry/bundler-plugins 10.x declares glob ^13, which cannot reach 14.0.2.
-  '@sentry/bundler-plugins>glob': '>=14.0.4'
-  # @electron/asar 4.x (via @electron/packager 20) declares glob ^13, which cannot reach 14.0.2.
-  '@electron/asar>glob': '>=14.0.4'
+  'icon-gen>sharp': 0.35.6
+  # @hey-api/shared 0.5.0 pins cross-spawn 7.0.6 exactly (GHSA-ghv9-86vm-4v8m);
+  # ^7.1.0 stays on the 7.x line instead of jumping to 8.x.
+  '@hey-api/shared>cross-spawn': '^7.1.2'
+  # @hey-api/shared 0.5.0 pins semver 7.8.4 exactly (GHSA-rfgr-cjwv-66j6,
+  # fixed in 7.8.6); ^7.8.6 stays on the 7.x line.
+  '@hey-api/shared>semver': '^7.8.6'
+  # Lockfile kept semver 5.x/6.x on vulnerable patch releases (dev-only:
+  # appdmg>execa>cross-spawn@6 and @babel/core); bump within the same major.
+  'semver@<5.7.3': 5.7.3
+  'semver@>=6.0.0 <6.3.2': 6.3.2
+  # mermaid 11.x pins katex ^0.16.x; GHSA-238p-pmpm-9mq7 is fixed only in
+  # 0.18.2+. mermaid 12 itself targets ^0.18.0, so mermaid's renderToString
+  # usage is compatible with the 0.18 line.
+  'mermaid>katex': '^0.18.2'
+  # GHSA-hrxw-jjj6-2g2j / GHSA-qm7q-q8h9-jg8q: fixed in 3.5.0+. Single 3.x line
+  # in the tree (via mermaid ^3.3.3).
+  dompurify: '>=3.5.1'
+  # @electron/rebuild 4.2.x declares node-gyp ^12.2.0, which pins tar ^7 (22
+  # tar <8 advisories incl. GHSA-5qxq-cgm8-6j7r / GHSA-343g-5v7x-x325).
+  # node-gyp 13.2.0 is the first release on tar ^8.0.2; its programmatic API
+  # used by @electron/rebuild's worker is unchanged.
+  '@electron/rebuild>node-gyp': '>=13.2.0'
 
 patchedDependencies:
   electron-installer-redhat@4.0.0: patches/electron-installer-redhat@4.0.0.patch
-
 minimumReleaseAgeExclude:
-  # Temporary until @openrouter/ai-sdk-provider@3.0.0 clears release-age threshold
-  - '@openrouter/ai-sdk-provider@3.0.0'
+  - node-gyp@13.2.0

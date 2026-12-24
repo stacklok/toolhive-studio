@@ -3,7 +3,10 @@ import { expect, it, vi, describe, beforeEach } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import React from 'react'
 import { toast } from 'sonner'
-import { useMutationBuildSkill } from '../use-mutation-build-skill'
+import {
+  BuildSkillError,
+  useMutationBuildSkill,
+} from '../use-mutation-build-skill'
 import { recordRequests } from '@/common/mocks/node'
 import { mockedPostApiV1BetaSkillsBuild } from '@/common/mocks/fixtures/skills_build/post'
 import { trackEvent } from '@/common/lib/analytics'
@@ -161,6 +164,56 @@ describe('useMutationBuildSkill', () => {
 
     expect(trackEvent).toHaveBeenCalledWith('Skills: build failed', {
       has_tag: 'false',
+    })
+  })
+
+  it('throws BuildSkillError with HTTP status 409 on tag conflict', async () => {
+    mockedPostApiV1BetaSkillsBuild.activateScenario('conflict')
+
+    const { Wrapper } = createQueryClientWrapper()
+
+    const { result } = renderHook(() => useMutationBuildSkill(), {
+      wrapper: Wrapper,
+    })
+
+    let caught: unknown
+    await result.current
+      .mutateAsync({
+        body: { path: '/home/user/skill-b', tag: 'skill-a:v0.1.0' },
+      })
+      .catch((err) => {
+        caught = err
+      })
+
+    expect(caught).toBeInstanceOf(BuildSkillError)
+    expect((caught as BuildSkillError).status).toBe(409)
+    expect((caught as BuildSkillError).message).toContain('skill-a:v0.1.0')
+  })
+
+  it('forwards force: true and tracks force in analytics', async () => {
+    const rec = recordRequests()
+    const { Wrapper } = createQueryClientWrapper()
+
+    const { result } = renderHook(() => useMutationBuildSkill(), {
+      wrapper: Wrapper,
+    })
+
+    await result.current.mutateAsync({
+      body: { path: '/home/user/skill-b', tag: 'skill-a:v0.1.0', force: true },
+    })
+
+    const postCall = rec.recordedRequests.find(
+      (r) => r.method === 'POST' && r.pathname === '/api/v1beta/skills/build'
+    )
+    expect(postCall?.payload).toEqual({
+      path: '/home/user/skill-b',
+      tag: 'skill-a:v0.1.0',
+      force: true,
+    })
+    expect(trackEvent).toHaveBeenCalledWith('Skills: build succeeded', {
+      has_tag: 'true',
+      has_reference: 'true',
+      force: 'true',
     })
   })
 })

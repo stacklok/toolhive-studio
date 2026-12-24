@@ -79,7 +79,12 @@ function McpServerRow({ mcpServer }: { mcpServer: CoreWorkload }) {
   const url = mcpServer.url ?? ''
 
   const { isFromRegistry, drift, matchedRegistryItem } =
-    useIsServerFromRegistry(name)
+    useIsServerFromRegistry(
+      name,
+      mcpServer.package || remote
+        ? { image: mcpServer.package, remote }
+        : undefined
+    )
   const hasUpdate = Boolean(isFromRegistry && drift)
 
   const registryImage =

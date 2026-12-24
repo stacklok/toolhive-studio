@@ -12,15 +12,26 @@ export function getAppVersion(): string {
   return app.getVersion()
 }
 
-export async function pollWindowReady(window: BrowserWindow): Promise<void> {
-  if (window?.isVisible() && !window.webContents.isLoading()) {
+const MAX_WINDOW_READY_WAIT_MS = 10_000
+
+export async function pollWindowReady(
+  window: BrowserWindow,
+  deadline = Date.now() + MAX_WINDOW_READY_WAIT_MS
+): Promise<void> {
+  if (!window || window.isDestroyed()) {
+    return
+  }
+  if (window.isVisible() && !window.webContents.isLoading()) {
     log.info('Window is ready and visible')
     return
   }
+  if (Date.now() >= deadline) {
+    log.warn('Timed out waiting for window to become ready')
+    throw new Error('Timed out waiting for window to become ready')
+  }
 
-  log.info('Window not ready yet, waiting...')
-  await delay(100)
-  return pollWindowReady(window)
+  await delay(50)
+  return pollWindowReady(window, deadline)
 }
 
 export function isOfficialReleaseBuild(): boolean {
@@ -44,7 +55,13 @@ function getToolhiveDataPath(): string {
   return paths[process.platform] || app.getPath('userData')
 }
 
+let cachedInstanceId: string | null = null
+
 export async function getInstanceId() {
+  if (cachedInstanceId) {
+    return cachedInstanceId
+  }
+
   try {
     const userDataPath = getToolhiveDataPath()
     const updatesFilePath = path.join(userDataPath, 'updates.json')
@@ -62,6 +79,9 @@ export async function getInstanceId() {
 
     const updatesData = JSON.parse(content)
     const instanceId = updatesData?.instance_id
+    if (typeof instanceId === 'string' && instanceId.length > 0) {
+      cachedInstanceId = instanceId
+    }
     return instanceId
   } catch (error) {
     log.error('Failed to retrieve instance_id:', error)

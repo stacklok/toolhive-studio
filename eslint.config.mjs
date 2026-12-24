@@ -25,7 +25,7 @@ export default defineConfig([
   },
   {
     extends: [eslint.configs.recommended, ...tseslint.configs.recommended],
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,tsx,mts}'],
     ignores: ['e2e-tests/**/*'],
     languageOptions: {
       ecmaVersion: 2020,
@@ -53,6 +53,14 @@ export default defineConfig([
           extraHOCs: ['createFileRoute', 'createRootRouteWithContext'],
         },
       ],
+    },
+  },
+  {
+    // The main process has no React. Effect's `Service.use(...)` accessor
+    // trips the hooks rule purely because of its name.
+    files: ['main/**/*.ts'],
+    rules: {
+      'react-hooks/rules-of-hooks': 'off',
     },
   },
   {

@@ -26,6 +26,22 @@ describe('ensureToolhiveRunning', () => {
     expect(window.electronAPI.isToolhiveRunning).toHaveBeenCalledTimes(1)
   })
 
+  it('re-checks after the 5s stale window expires', async () => {
+    vi.useFakeTimers()
+    try {
+      window.electronAPI.isToolhiveRunning = vi.fn().mockResolvedValue(true)
+
+      await ensureToolhiveRunning(queryClient)
+      expect(window.electronAPI.isToolhiveRunning).toHaveBeenCalledTimes(1)
+
+      vi.advanceTimersByTime(5_001)
+      await ensureToolhiveRunning(queryClient)
+      expect(window.electronAPI.isToolhiveRunning).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('throws when IPC rejects', async () => {
     window.electronAPI.isToolhiveRunning = vi
       .fn()

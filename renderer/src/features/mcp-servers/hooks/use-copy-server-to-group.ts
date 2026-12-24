@@ -116,6 +116,7 @@ export function useCopyServerToGroup(serverName: string) {
               env_vars: runConfig.env_vars,
               secrets: secrets,
               network_isolation: runConfig.network_isolation,
+              allow_docker_gateway: runConfig.allow_docker_gateway,
               permission_profile: runConfig.permission_profile,
               host: runConfig.host,
               target_port: runConfig.target_port,

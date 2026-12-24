@@ -1,8 +1,8 @@
-import {
-  getApiV1BetaRegistryByNameServersOptions,
-  getApiV1BetaRegistryByNameOptions,
-} from '@common/api/generated/@tanstack/react-query.gen'
 import { useSuspenseQuery } from '@tanstack/react-query'
+import {
+  getRegistryInfoQueryOptions,
+  getRegistryServersQueryOptions,
+} from './-registry-queries'
 import { formatDistanceToNow } from 'date-fns'
 import type {
   RegistryGroup,
@@ -25,19 +25,13 @@ import { useViewPreference } from '@/common/hooks/use-view-preference'
 import type { RegistryItem } from '@/features/registry-servers/types'
 import { DOCS_BASE_URL } from '@common/app-info'
 
-const DEFAULT_REGISTRY_NAME = 'default'
-
 export default function RegistryRouteComponent() {
   const { data: serversData, refetch: refetchServers } = useSuspenseQuery(
-    getApiV1BetaRegistryByNameServersOptions({
-      path: { name: DEFAULT_REGISTRY_NAME },
-    })
+    getRegistryServersQueryOptions()
   )
 
   const { data: registryData, refetch: refetchRegistry } = useSuspenseQuery(
-    getApiV1BetaRegistryByNameOptions({
-      path: { name: DEFAULT_REGISTRY_NAME },
-    })
+    getRegistryInfoQueryOptions()
   )
 
   const { servers: serversList = [], remote_servers: remoteServersList = [] } =

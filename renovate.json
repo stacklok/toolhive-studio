@@ -34,6 +34,12 @@
       "matchPackageNames": ["streamdown", "/^@streamdown\\//"]
     },
     {
+      "description": "Group Sentry SDK and Vite plugin — @sentry/vite-plugin transforms must stay compatible with @sentry/electron's bundled @sentry/node version",
+      "groupName": "sentry",
+      "groupSlug": "sentry",
+      "matchPackageNames": ["/^@sentry\\//"]
+    },
+    {
       "description": "TypeScript 7 side-by-side: group native compiler (@typescript/native alias) and TS6 API compat package",
       "groupName": "typescript side-by-side",
       "groupSlug": "typescript-side-by-side",

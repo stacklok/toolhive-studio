@@ -1,6 +1,7 @@
 import 'dotenv/config'
 import type { ForgeConfig } from '@electron-forge/shared-types'
 import { MakerDeb } from '@electron-forge/maker-deb'
+import { MakerDMG } from '@electron-forge/maker-dmg'
 import { MakerRpm } from '@electron-forge/maker-rpm'
 import {
   APP_DISPLAY_NAME,
@@ -22,7 +23,6 @@ import { AutoUnpackNativesPlugin } from '@electron-forge/plugin-auto-unpack-nati
 import { ensureThv } from './utils/fetch-thv'
 import { generateFlatpakAssets } from './utils/generate-flatpak-assets'
 import MakerTarGz from './utils/forge-makers/MakerTarGz'
-import MakerDMGWithArch from './utils/forge-makers/MakerDMGWithArch'
 import { isPrerelease } from './utils/pre-release'
 import { stripBomFromReleasesFiles } from './utils/forge-makers/strip-bom-from-releases'
 import { getAzureTrustedSigningConfig } from './utils/windows-sign-azure'
@@ -162,9 +162,9 @@ const config: ForgeConfig = {
         windowsSign: getWindowsSignConfig(),
       }),
     },
-    new MakerDMGWithArch(
-      {
-        name: DEPRECATED_APP_NAME_FOR_BUILD,
+    new MakerDMG(
+      (arch) => ({
+        name: `${DEPRECATED_APP_NAME_FOR_BUILD}-${arch}`,
         title: DEPRECATED_APP_NAME_FOR_BUILD,
         icon: './icons/icon.icns',
         overwrite: true,
@@ -177,7 +177,7 @@ const config: ForgeConfig = {
             },
           },
         },
-      },
+      }),
       ['darwin']
     ),
     {
@@ -222,19 +222,19 @@ const config: ForgeConfig = {
       build: [
         {
           entry: 'main/src/main.ts',
-          config: 'main/vite.main.config.ts',
+          config: 'main/vite.main.config.mts',
           target: 'main',
         },
         {
           entry: 'preload/src/preload.ts',
-          config: 'preload/vite.preload.config.ts',
+          config: 'preload/vite.preload.config.mts',
           target: 'preload',
         },
       ],
       renderer: [
         {
           name: 'main_window',
-          config: 'renderer/vite.renderer.config.ts',
+          config: 'renderer/vite.renderer.config.mts',
         },
       ],
     }),

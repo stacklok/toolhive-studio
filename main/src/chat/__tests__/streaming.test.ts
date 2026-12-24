@@ -509,6 +509,28 @@ describe('handleChatStreamRealtime — AI SDK v7 UI stream wiring', () => {
     expect(close).toHaveBeenCalledTimes(1)
   })
 
+  it('cleans up built-in tools when MCP tool setup fails', async () => {
+    const cleanup = vi.fn()
+    mockCreateMcpTools.mockRejectedValueOnce(new Error('mcp tools failed'))
+    mockResolveAgentForThread.mockReturnValue(
+      fakeAgent('builtin.skills', 'SKILLS INSTRUCTIONS', 'skills')
+    )
+    mockCreateBuiltinAgentTools.mockResolvedValueOnce({
+      tools: {},
+      cleanup,
+    })
+
+    await expect(
+      handleChatStreamRealtime(
+        makeRequest(),
+        'stream-mcp-setup-failure',
+        fakeSender
+      )
+    ).rejects.toThrow('mcp tools failed')
+
+    expect(cleanup).toHaveBeenCalledTimes(1)
+  })
+
   it('passes sanitizeSchemas to createMcpTools only for Gemini-compatible providers', async () => {
     mockGetAgent.mockReturnValue(
       fakeAgent('builtin.toolhive-assistant', 'TOOLHIVE INSTRUCTIONS')

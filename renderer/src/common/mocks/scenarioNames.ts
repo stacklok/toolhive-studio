@@ -13,6 +13,8 @@ export const MockScenarios = {
   UserError: 'user-error',
   /** Resource not found - API returns 404 */
   NotFound: 'not-found',
+  /** Resource conflict - API returns 409 Conflict */
+  Conflict: 'conflict',
 } as const
 
 /**

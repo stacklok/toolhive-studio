@@ -4,7 +4,11 @@ import type { UIMessage } from 'ai'
 import {
   createThread,
   getThread,
-  getAllThreads,
+  listThreads,
+  getThreadSummary,
+  searchThreads,
+  setThreadArchived,
+  type ListThreadsOptions,
   updateThread,
   deleteThread,
   clearAllThreads,
@@ -40,7 +44,20 @@ export function register() {
   ipcMain.handle('chat:get-thread', (_, threadId: string) =>
     getThread(threadId)
   )
-  ipcMain.handle('chat:get-all-threads', () => getAllThreads())
+  ipcMain.handle('chat:list-threads', (_, options?: ListThreadsOptions) =>
+    listThreads(options)
+  )
+  ipcMain.handle('chat:search-threads', (_, query: string) =>
+    searchThreads(typeof query === 'string' ? query : '')
+  )
+  ipcMain.handle('chat:get-thread-summary', (_, threadId: string) =>
+    getThreadSummary(threadId)
+  )
+  ipcMain.handle(
+    'chat:set-thread-archived',
+    (_, threadId: string, archived: boolean) =>
+      setThreadArchived(threadId, archived === true)
+  )
   ipcMain.handle(
     'chat:update-thread',
     (

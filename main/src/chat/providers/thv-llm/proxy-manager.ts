@@ -8,7 +8,12 @@ import {
   type ThvLlmConfigJson,
 } from './types'
 import { buildLoopbackBaseURL, effectiveListenPort } from './url'
-import { gatewayFetch, isAuthenticationRequiredResponse } from './fetch'
+import {
+  createGatewayTimeoutError,
+  gatewayFetch,
+  isAuthenticationRequiredResponse,
+  readResponseTextWithTimeout,
+} from './fetch'
 import {
   isLlmConfigured,
   readLlmConfig,
@@ -24,8 +29,18 @@ let cachedConfig: ThvLlmConfigJson | null | undefined
 let lastKnownModels: string[] = []
 let inFlightEnsure: Promise<EnsureStartedResult> | undefined
 
+const GATEWAY_STATUS_TIMEOUT_MS = 3_000
 const MODELS_LIST_TIMEOUT_MS = 15_000
 const MODELS_AUTH_TIMEOUT_MS = 90_000
+
+function isTimeoutOrAbortError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  return (
+    error.name === 'AbortError' ||
+    error.name === 'TimeoutError' ||
+    /abort|timed?\s*out/i.test(error.message)
+  )
+}
 
 export function resetThvLlmGatewayStateForTests(): void {
   ownedProxyProcess = undefined
@@ -73,6 +88,7 @@ async function isProxyReachable(baseURL: string): Promise<boolean> {
       },
       timeoutMs: 2_000,
     })
+    void response.body?.cancel().catch(() => {})
     // Any response from the proxy (including 401) means something is listening.
     return response.status > 0
   } catch {
@@ -204,23 +220,50 @@ export async function startConfiguredLlmProxyIfNeeded(
   return result
 }
 
-export async function fetchGatewayModels(
+async function fetchGatewayModelsWithReachability(
   baseURL: string,
   options?: { timeoutMs?: number }
-): Promise<{ models: string[]; authRequired: boolean; error?: string }> {
+): Promise<{
+  models: string[]
+  authRequired: boolean
+  error?: string
+  reachable: boolean
+}> {
+  const timeoutMs = options?.timeoutMs ?? MODELS_LIST_TIMEOUT_MS
+  const startedAt = Date.now()
+  const controller = new AbortController()
+  let response: Response
   try {
-    const response = await gatewayFetch(`${baseURL}/models`, {
+    response = await gatewayFetch(`${baseURL}/models`, {
       headers: {
         Authorization: `Bearer ${THV_LLM_PROXY_API_KEY}`,
         'Content-Type': 'application/json',
       },
-      timeoutMs: options?.timeoutMs ?? MODELS_LIST_TIMEOUT_MS,
+      timeoutMs,
+      signal: controller.signal,
     })
+  } catch (error) {
+    // Timeouts/aborts (e.g. a 90s OIDC sign-in wait) mean the proxy may still
+    // be running rather than stopped; only treat non-timeout connection errors
+    // as proxy unreachable.
+    return {
+      models: lastKnownModels,
+      authRequired: false,
+      error: error instanceof Error ? error.message : String(error),
+      reachable: isTimeoutOrAbortError(error),
+    }
+  }
 
-    const bodyText = await response.text()
+  try {
+    const remainingMs = Math.max(0, timeoutMs - (Date.now() - startedAt))
+    const bodyText = await readResponseTextWithTimeout(
+      response,
+      remainingMs,
+      () => controller.abort(createGatewayTimeoutError(timeoutMs))
+    )
 
     if (isAuthenticationRequiredResponse(response, bodyText)) {
-      return { models: [], authRequired: true }
+      return { models: [], authRequired: true, reachable: true }
     }
 
     if (!response.ok) {
@@ -228,6 +271,7 @@ export async function fetchGatewayModels(
         models: lastKnownModels,
         authRequired: false,
         error: `Gateway model list failed: ${response.status} ${bodyText.slice(0, 200)}`,
+        reachable: true,
       }
     }
 
@@ -244,18 +288,33 @@ export async function fetchGatewayModels(
       lastKnownModels = []
     }
 
-    return { models, authRequired: false }
+    return { models, authRequired: false, reachable: true }
   } catch (error) {
+    // HTTP response was received, so the proxy is reachable; surface body/JSON
+    // parse failures as gateway errors rather than "proxy stopped".
     return {
       models: lastKnownModels,
       authRequired: false,
       error: error instanceof Error ? error.message : String(error),
+      reachable: true,
     }
   }
 }
 
+export async function fetchGatewayModels(
+  baseURL: string,
+  options?: { timeoutMs?: number }
+): Promise<{ models: string[]; authRequired: boolean; error?: string }> {
+  const { models, authRequired, error } =
+    await fetchGatewayModelsWithReachability(baseURL, options)
+  return error !== undefined
+    ? { models, authRequired, error }
+    : { models, authRequired }
+}
+
 export async function warmupGatewayAuth(
-  deps: ThvCliDeps = { binPath: '', spawnThv: spawnThvProcess }
+  deps: ThvCliDeps = { binPath: '', spawnThv: spawnThvProcess },
+  options?: { skipEnsure?: boolean }
 ): Promise<{
   ready: boolean
   authState:
@@ -273,29 +332,33 @@ export async function warmupGatewayAuth(
     }
   }
 
-  const ensure = await ensureProxyStarted(deps)
-  if (ensure.error && !ensure.alreadyRunning && !ensure.started) {
-    return {
-      ready: false,
-      authState: 'error',
-      modelCount: 0,
-      error: ensure.error,
+  let ensureError: string | undefined
+  if (!options?.skipEnsure) {
+    const ensure = await ensureProxyStarted(deps)
+    if (ensure.error && !ensure.alreadyRunning && !ensure.started) {
+      return {
+        ready: false,
+        authState: 'error',
+        modelCount: 0,
+        error: ensure.error,
+      }
     }
+    ensureError = ensure.error
   }
 
   const baseURL = buildLoopbackBaseURL(effectiveListenPort(config))
-  if (!(await isProxyReachable(baseURL))) {
+  const listing = await fetchGatewayModelsWithReachability(baseURL, {
+    timeoutMs: MODELS_AUTH_TIMEOUT_MS,
+  })
+  if (!listing.reachable) {
     return {
       ready: false,
       authState: 'proxy_stopped',
       modelCount: 0,
-      error: ensure.error ?? 'LLM proxy is not running',
+      error: ensureError ?? 'LLM proxy is not running',
     }
   }
 
-  const listing = await fetchGatewayModels(baseURL, {
-    timeoutMs: MODELS_AUTH_TIMEOUT_MS,
-  })
   if (listing.authRequired) {
     return {
       ready: false,
@@ -306,7 +369,7 @@ export async function warmupGatewayAuth(
     }
   }
 
-  if (listing.error && listing.models.length === 0) {
+  if (listing.error !== undefined) {
     return {
       ready: false,
       authState: 'error',
@@ -320,9 +383,7 @@ export async function warmupGatewayAuth(
     authState: listing.models.length > 0 ? 'ready' : 'error',
     modelCount: listing.models.length,
     error:
-      listing.models.length === 0
-        ? 'Gateway returned no models'
-        : listing.error,
+      listing.models.length === 0 ? 'Gateway returned no models' : undefined,
   }
 }
 
@@ -346,19 +407,21 @@ export async function getGatewayStatus(
 
   const listenPort = effectiveListenPort(config)
   const baseURL = buildLoopbackBaseURL(listenPort)
-  const proxyRunning = await isProxyReachable(baseURL)
+  const listing = await fetchGatewayModelsWithReachability(baseURL, {
+    timeoutMs: GATEWAY_STATUS_TIMEOUT_MS,
+  })
+  const proxyRunning = listing.reachable
 
   let authState: LlmGatewayAuthState = 'proxy_stopped'
   let modelCount = lastKnownModels.length
   let error: string | null = null
 
   if (proxyRunning) {
-    const listing = await fetchGatewayModels(baseURL)
     if (listing.authRequired) {
       authState = 'authenticating'
       error =
         'Sign in required. Start the proxy and complete OIDC login in your browser.'
-    } else if (listing.error && listing.models.length === 0) {
+    } else if (listing.error !== undefined) {
       authState = 'error'
       error = listing.error
     } else if (listing.models.length > 0) {
@@ -366,7 +429,8 @@ export async function getGatewayStatus(
       modelCount = listing.models.length
     } else {
       authState = 'error'
-      error = listing.error ?? 'Gateway returned no models'
+      modelCount = 0
+      error = 'Gateway returned no models'
     }
   }
 

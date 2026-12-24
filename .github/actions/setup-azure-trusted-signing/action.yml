@@ -27,10 +27,10 @@ runs:
   using: 'composite'
   steps:
     # Authenticate to Azure via OIDC workload identity federation.
-    # Relies on the calling job running in the `artifact-signing` environment,
+    # Relies on the calling job running in the `release` environment,
     # which must match the federated credential subject configured on the
     # Azure App Registration (e.g.
-    # `repo:<owner>/<repo>:environment:artifact-signing`).
+    # `repo:<owner>/<repo>:environment:release`).
     #
     # `azure/login@v2` exports AZURE_CLIENT_ID, AZURE_TENANT_ID,
     # AZURE_SUBSCRIPTION_ID and AZURE_FEDERATED_TOKEN_FILE, which the Azure

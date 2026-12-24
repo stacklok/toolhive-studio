@@ -26,7 +26,11 @@ import { NewsletterModalProvider } from '@/common/contexts/newsletter-modal-prov
 import { ExpertConsultationBanner } from '@/common/components/expert-consultation-banner'
 import { checkUpdateInProgress } from './root/guards/check-update-in-progress'
 import { validateCliAlignment } from './root/guards/validate-cli-alignment'
-import { ensureToolhiveRunning } from './root/guards/ensure-toolhive-running'
+import {
+  ensureToolhiveRunning,
+  TOOLHIVE_RUNNING_QUERY_KEY,
+  TOOLHIVE_RUNNING_STALE_TIME_MS,
+} from './root/guards/ensure-toolhive-running'
 import { handleRegistryAuthRedirect } from './root/guards/handle-registry-auth-redirect'
 import { checkHealth } from './root/guards/check-health'
 import { setupSecretProvider } from './root/guards/setup-secret-provider'
@@ -79,13 +83,21 @@ export const Route = createRootRouteWithContext<{
   },
   beforeLoad: async ({ context: { queryClient }, location }) => {
     if (await checkUpdateInProgress()) return
-    await validateCliAlignment(location.pathname)
+    await validateCliAlignment(location.pathname, queryClient)
     await ensureToolhiveRunning(queryClient)
     await checkHealth(queryClient)
     await handleRegistryAuthRedirect(queryClient, location.pathname)
   },
   loader: async ({ context: { queryClient } }) => {
-    const isRunning = await window.electronAPI.isToolhiveRunning()
+    const cachedState = queryClient.getQueryState<boolean>(
+      TOOLHIVE_RUNNING_QUERY_KEY
+    )
+    const hasFreshRunningState =
+      cachedState?.data !== undefined &&
+      Date.now() - cachedState.dataUpdatedAt < TOOLHIVE_RUNNING_STALE_TIME_MS
+    const isRunning = hasFreshRunningState
+      ? cachedState.data
+      : await window.electronAPI.isToolhiveRunning()
     if (!isRunning) return
     await setupSecretProvider(queryClient)
   },

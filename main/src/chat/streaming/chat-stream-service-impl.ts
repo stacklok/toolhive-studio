@@ -35,9 +35,9 @@ function requiresGeminiSchemaCompat(provider: string, model: string): boolean {
  */
 export async function handleChatStreamRealtime(
   deps: {
-    agents: Effect.Effect.Success<typeof AgentsService>
-    mcp: Effect.Effect.Success<typeof McpService>
-    registry: Effect.Effect.Success<typeof StreamRegistryService>
+    agents: Effect.Success<typeof AgentsService>
+    mcp: Effect.Success<typeof McpService>
+    registry: Effect.Success<typeof StreamRegistryService>
   },
   request: ChatRequest,
   streamId: string,
@@ -87,7 +87,9 @@ export async function handleChatStreamRealtime(
               deps.agents.resolveAgentForThread(request.chatId)
             )
 
-        const mcpSession = await Effect.runPromise(
+        // Run MCP tool discovery and agent-specific built-in tool setup in
+        // parallel instead of sequentially blocking TTFT.
+        const mcpPromise = Effect.runPromise(
           deps.mcp.createMcpTools(request.chatId, {
             sanitizeSchemas: requiresGeminiSchemaCompat(
               request.provider,
@@ -95,20 +97,45 @@ export async function handleChatStreamRealtime(
             ),
           })
         )
+        const builtinPromise = createBuiltinAgentTools(
+          agentConfig.builtinToolsKey ?? null,
+          { threadId: request.chatId }
+        )
 
-        let builtinToolsHandle: Awaited<
-          ReturnType<typeof createBuiltinAgentTools>
-        > | null = null
+        const [mcpResult, builtinResult] = await Promise.allSettled([
+          mcpPromise,
+          builtinPromise,
+        ])
+        if (mcpResult.status === 'rejected') {
+          if (builtinResult.status === 'fulfilled') {
+            try {
+              await builtinResult.value.cleanup()
+            } catch (cleanupErr) {
+              log.warn(
+                '[CHAT] Failed to clean up built-in tools after MCP error:',
+                cleanupErr
+              )
+            }
+          }
+          throw mcpResult.reason
+        }
+        if (builtinResult.status === 'rejected') {
+          try {
+            await mcpResult.value.close()
+          } catch (cleanupErr) {
+            log.warn(
+              '[CHAT] Failed to close MCP session after built-in tool error:',
+              cleanupErr
+            )
+          }
+          throw builtinResult.reason
+        }
+
+        const mcpSession = mcpResult.value
+        const builtinToolsHandle = builtinResult.value
 
         try {
           const { tools: mcpTools, enabledTools } = mcpSession
-
-          // Agent-specific built-in tools (e.g. Skills Builder, Skill Tester).
-          // Pass the threadId so per-thread skill enablement is honoured.
-          builtinToolsHandle = await createBuiltinAgentTools(
-            agentConfig.builtinToolsKey ?? null,
-            { threadId: request.chatId }
-          )
           const builtinTools = builtinToolsHandle.tools
 
           const combinedTools = {

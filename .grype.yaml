@@ -12,28 +12,6 @@
 only-fixed: true
 
 ignore:
-  - vulnerability: GHSA-mh99-v99m-4gvg
-    package:
-      name: brace-expansion
-      version: 1.1.16
-      type: npm
-    reason: >-
-      brace-expansion 1.1.16 is a build-only dependency of Electron Forge,
-      @electron/asar, and ESLint through minimatch 3.x. The only patched release
-      is 5.0.8, whose changed export shape breaks these consumers. The vulnerable
-      expansion input is limited to developer-controlled build and lint globs and
-      is not reachable in the packaged application.
-  - vulnerability: GHSA-mh99-v99m-4gvg
-    package:
-      name: brace-expansion
-      version: 2.1.2
-      type: npm
-    reason: >-
-      brace-expansion 2.1.2 is a build-only dependency of @electron/universal
-      through minimatch 9.x. The only patched release is 5.0.8, whose changed
-      export shape is incompatible with this consumer. The vulnerable expansion
-      input is limited to developer-controlled packaging globs and is not
-      reachable in the packaged application.
   - vulnerability: GHSA-w3rx-r6r6-pgpr
     package:
       name: image-size
@@ -51,33 +29,37 @@ ignore:
       whose rewritten API (named export, Buffer-only synchronous entry point)
       is incompatible with appdmg 0.6.6, an unmaintained package with no
       further releases.
-  - vulnerability: GHSA-g3hv-75wg-m249
+  - vulnerability: GHSA-c6wh-w8c3-cv3g
     package:
-      name: minimatch
-      version: 10.2.5
+      name: glob
+      version: 7.2.3
       type: npm
     reason: >-
-      minimatch 10.2.5 is a lint-only dependency of eslint, @eslint/config-array
-      and @typescript-eslint/typescript-estree, never shipped in the packaged
-      application. GHSA-g3hv-75wg-m249 is a denial of service via globparts
-      amplification that requires attacker-controlled glob patterns; here the
-      patterns come only from the repository's own ESLint config and CLI
-      arguments. The only patched line is minimatch 11, a matcher rewrite that
-      drops makeRe/AST; even the latest eslint and typescript-eslint releases
-      still declare minimatch ^10.
-  - vulnerability: GHSA-g3hv-75wg-m249
+      glob 7.2.3 is a packaging-only transitive dependency of
+      electron-installer-common 0.10.4 (maker-deb / maker-rpm),
+      @electron/asar 3.4.1 and rimraf 2.6.3 (via electron-winstaller /
+      maker-squirrel) and is never shipped in the packaged application; the
+      production tree (@sentry/*) already uses patched glob 14.0.7.
+      GHSA-c6wh-w8c3-cv3g affects the absolute `ignore` composition in
+      src/ignore.ts introduced in glob v9+, which does not exist in 7.x, and no
+      7.x consumer passes an `ignore` option. The fix requires glob 14.x,
+      whose promise-only API is incompatible with these callback-based
+      consumers, and all parents are already on their latest releases.
+  - vulnerability: GHSA-rwwr-mcmf-whxp
     package:
-      name: minimatch
-      version: 9.0.9
+      name: plist
+      version: 3.1.1
       type: npm
     reason: >-
-      minimatch 9.0.9 is a build-only dependency of @electron/universal (via
-      @electron/packager / Electron Forge), used to match the asar allow-list
-      while packaging macOS universal builds, and is never shipped in the
-      packaged application. GHSA-g3hv-75wg-m249 requires attacker-controlled
-      glob patterns; here the only pattern is the developer-controlled
-      packaging config. The fix requires minimatch 11, a major rewrite that
-      @electron/universal 2.x does not support.
+      plist 3.1.1 is a build/packaging-only transitive dependency of
+      @electron-forge/* via @electron/packager 20.3.0, @electron/osx-sign 2.7.2,
+      and @electron/universal 3.0.6, and is never shipped in the packaged
+      application. GHSA-rwwr-mcmf-whxp affects the binary property-list parser
+      (parseBinary), which was introduced in plist 5.0.0 and does not exist in
+      3.1.1 (XML-only). Overriding to plist 5.0.1+ breaks macOS packaging
+      because plist 5.x is ESM-only with no default export, whereas all three
+      @electron/* consumers use `import plist from 'plist'` and are already on
+      their latest releases declaring `^3.x`.
 
 exclude:
   - '**/node_modules/**'

@@ -529,4 +529,72 @@ describe('version drift', () => {
       expect(editRequest?.payload).not.toHaveProperty('name')
     })
   })
+
+  it('skips per-server GET /api/v1beta/workloads/{name} when container packageName is passed on the card', async () => {
+    const rec = recordRequests()
+    mockedGetApiV1BetaRegistryByNameServers.override(() => ({
+      servers: [
+        {
+          name: 'postgres',
+          image: 'ghcr.io/postgres/postgres-mcp-server:v2.0.0',
+          description: 'Postgres MCP server',
+          transport: 'stdio',
+          tools: ['query', 'execute'],
+          env_vars: [],
+          args: [],
+        },
+      ],
+      remote_servers: [],
+    }))
+
+    const rootRoute = createRootRoute({
+      component: Outlet,
+      errorComponent: ({ error }) => (
+        <div>{error instanceof Error ? error.message : String(error)}</div>
+      ),
+    })
+
+    const groupRoute = createRoute({
+      getParentRoute: () => rootRoute,
+      path: '/group/$groupName',
+      component: () => (
+        <EditServerDialogProvider>
+          <CardMcpServer
+            name="postgres-db"
+            status="running"
+            statusContext={undefined}
+            url="http://localhost:8080"
+            transport="stdio"
+            group="default"
+            packageName="ghcr.io/postgres/postgres-mcp-server:v2.0.0"
+          />
+        </EditServerDialogProvider>
+      ),
+    })
+
+    const inlineRouter = new Router({
+      routeTree: rootRoute.addChildren([groupRoute]),
+      history: createMemoryHistory({ initialEntries: ['/group/default'] }),
+      defaultNotFoundComponent: () => null,
+    }) as unknown as ReturnType<typeof createTestRouter>
+
+    renderRoute(inlineRouter)
+
+    await waitFor(() => {
+      expect(screen.getByText('postgres-db')).toBeVisible()
+      expect(
+        rec.recordedRequests.some(
+          (r) => r.pathname === '/api/v1beta/registry/default/servers'
+        )
+      ).toBe(true)
+    })
+
+    expect(
+      rec.recordedRequests.filter(
+        (r) =>
+          r.method === 'GET' &&
+          r.pathname === '/api/v1beta/workloads/postgres-db'
+      )
+    ).toHaveLength(0)
+  })
 })
