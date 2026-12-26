@@ -10,6 +10,7 @@ ToolHive's [developer guide](./docs/README.md).
 
 - [Code of conduct](#code-of-conduct)
 - [Reporting security vulnerabilities](#reporting-security-vulnerabilities)
+- [Developer Certificate of Origin (DCO)](#developer-certificate-of-origin-dco)
 - [How to contribute](#how-to-contribute)
   - [Using GitHub Issues](#using-github-issues)
   - [Not sure how to start contributing?](#not-sure-how-to-start-contributing)
@@ -32,6 +33,47 @@ DO NOT disclose it publicly until we've had a chance to fix it. Please don't
 report security vulnerabilities using GitHub issues; instead, please follow this
 [process](./SECURITY.MD)
 
+## Developer Certificate of Origin (DCO)
+
+All commits must include a `Signed-off-by` trailer certifying that you agree to
+the [Developer Certificate of Origin (DCO) 1.1](https://developercertificate.org/)
+and have the right to submit the code under this project's open source license.
+
+### Signing off commits
+
+Add the `-s` (or `--signoff`) flag when committing:
+
+```sh
+git commit -s -m "feat: add example"
+```
+
+Git appends a trailer using your configured `user.name` and `user.email`:
+
+```text
+Signed-off-by: Jane Doe <jane@example.org>
+```
+
+GitHub private `users.noreply.github.com` addresses are accepted as long as the
+name and email in `Signed-off-by` match the commit author or committer. Commits
+made through the GitHub web UI are signed off automatically.
+
+### Fixing commits that failed the DCO check
+
+If you forgot `-s` on your most recent commit:
+
+```sh
+git commit --amend --no-edit --signoff
+git push --force-with-lease
+```
+
+If multiple commits on your branch are missing a sign-off (replace `N` with the
+number of commits on your branch):
+
+```sh
+git rebase --signoff HEAD~N
+git push --force-with-lease
+```
+
 ## How to contribute
 
 ### Using GitHub Issues
@@ -52,9 +94,9 @@ are a great place to start!
 
 ### Pull request process
 
-- -All commits must include a Signed-off-by trailer at the end of each commit
-  message to indicate that the contributor agrees to the Developer Certificate
-  of Origin. For additional details, check out the [DCO instructions](./DCO.md).
+- All commits must include a `Signed-off-by` trailer at the end of each commit
+  message to indicate that the contributor agrees to the
+  [Developer Certificate of Origin (DCO)](#developer-certificate-of-origin-dco).
 - Create an issue outlining the fix or feature.
 - Fork the ToolHive repository to your own GitHub account and clone it
   locally.
