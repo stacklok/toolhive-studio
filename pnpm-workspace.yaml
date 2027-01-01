@@ -58,6 +58,11 @@ overrides:
   # node-gyp 13.2.0 is the first release on tar ^8.0.2; its programmatic API
   # used by @electron/rebuild's worker is unchanged.
   '@electron/rebuild>node-gyp': '>=13.2.0'
+  # GHSA-ph72-6qx5-m2gq / GHSA-w4g8-mp59-hhc3 are fixed only in glob 15.x
+  # (15.0.5 / 15.0.14), but @sentry/bundler-plugins and @electron/asar 4.x
+  # still declare ^14. Range-keyed so the glob 7.x consumers are untouched.
+  # Remove once both parents declare ^15.
+  'glob@>=14.0.0 <15.0.14': 15.0.14
 
 patchedDependencies:
   electron-installer-redhat@4.0.0: patches/electron-installer-redhat@4.0.0.patch
