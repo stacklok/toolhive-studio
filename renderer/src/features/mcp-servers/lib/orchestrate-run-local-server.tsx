@@ -138,7 +138,7 @@ export function convertWorkloadToFormData(
     name: workload.name || '',
     transport: (workload.transport_type || 'stdio') as
       'sse' | 'stdio' | 'streamable-http',
-    ...(proxyMode ? { proxy_mode: proxyMode } : {}),
+    ...(proxyMode ? ({ proxy_mode: proxyMode } as const) : {}),
     proxy_port: workload.port,
     group: 'default',
     target_port: workload.port,
@@ -217,10 +217,21 @@ export function convertCreateRequestToFormData(
   const baseFormData = {
     name: createRequest.name || '',
     transport,
-    ...(proxyMode ? { proxy_mode: proxyMode } : {}),
+    ...(createRequest.proxy_mode === 'streamable-http'
+      ? { proxy_mode: 'streamable-http' as const }
+      : proxyMode
+        ? ({ proxy_mode: proxyMode } as const)
+        : {}),
     proxy_port: createRequest.proxy_port,
     group: createRequest.group ?? 'default',
-    target_port: transport === 'stdio' ? 0 : createRequest.target_port,
+    // Preserve target_port for streamable-http proxy_mode when explicitly provided, even when transport is 'stdio'
+    target_port:
+      createRequest.proxy_mode === 'streamable-http' &&
+      createRequest.target_port !== undefined
+        ? createRequest.target_port
+        : transport === 'stdio'
+          ? 0
+          : createRequest.target_port,
     cmd_arguments: createRequest.cmd_arguments || [],
     envVars: Object.entries(createRequest.env_vars || {}).map(
       ([name, value]: [string, string]) => ({ name, value })
